@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../models/subtitle.dart';
 import '../services/memorization_scorer.dart';
 import '../services/ai_service.dart';
+import 'ai_service_provider.dart';
 
 class MemorizationState {
   final Map<int, MemorizationMeta> evaluations;
@@ -154,7 +155,7 @@ class MemorizationNotifier extends StateNotifier<MemorizationState> {
 final memorizationProvider =
     StateNotifierProvider<MemorizationNotifier, MemorizationState>(
   (ref) {
-    final aiService = AIService(getToken: () => 'mock-token');
+    final aiService = ref.read(aiServiceProvider);
     return MemorizationNotifier(aiService);
   },
 );

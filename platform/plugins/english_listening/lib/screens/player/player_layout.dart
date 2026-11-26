@@ -2,11 +2,11 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_ui/shared_ui.dart';
-import 'package:video_player/video_player.dart';
 
 import '../../models/subtitle.dart';
 import '../../providers/favorites_store.dart';
 import '../../providers/player_provider.dart';
+import '../../services/media_player_adapter.dart';
 import '../../widgets/player/subtitle_panel.dart';
 import '../../widgets/player/video_area.dart';
 
@@ -38,7 +38,7 @@ class PlayerNarrowLayout extends ConsumerWidget {
     this.onTextSelection,
   });
 
-  final VideoPlayerController? controller;
+  final MediaController? controller;
   final bool isVideoInitialized;
   final double videoHeight;
   final ValueChanged<double> onVideoHeightChanged;
@@ -138,7 +138,7 @@ class PlayerWideLayout extends ConsumerWidget {
     this.onTextSelection,
   });
 
-  final VideoPlayerController? controller;
+  final MediaController? controller;
   final bool isVideoInitialized;
   final double? wideVideoWidth;
   final ValueChanged<double> onWideVideoWidthChanged;

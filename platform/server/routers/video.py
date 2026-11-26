@@ -3,6 +3,7 @@ import hashlib
 import json
 import os
 import re
+import sys
 import uuid
 from pathlib import Path
 from typing import Optional
@@ -16,7 +17,7 @@ from middleware.auth import get_optional_user
 
 router = APIRouter(prefix="/api/video", tags=["video"])
 
-_YT_DLP_PYTHON = os.environ.get("YT_DLP_PYTHON", "python3.11")
+_YT_DLP_PYTHON = os.environ.get("YT_DLP_PYTHON", sys.executable)
 
 _MEDIA_DIR = Path("media")
 _MEDIA_DIR.mkdir(exist_ok=True)

@@ -301,8 +301,7 @@ async def _call_deepseek(prompt: str, system_prompt: str = "") -> Optional[str]:
 
 
 async def _call_groq(prompt: str, system_prompt: str = "") -> Optional[str]:
-    global _transcription_in_progress
-    if _transcription_in_progress or not settings.groq_api_key:
+    if not settings.groq_api_key:
         return None
     try:
         async with httpx.AsyncClient(timeout=60.0) as client:
@@ -327,7 +326,7 @@ async def _call_groq(prompt: str, system_prompt: str = "") -> Optional[str]:
 
 
 async def _call_mlx(prompt: str, system_prompt: str = "") -> Optional[str]:
-    if not settings.mlx_base_url:
+    if not settings.mlx_base_url or not settings.mlx_model:
         return None
     try:
         async with httpx.AsyncClient(timeout=60.0, trust_env=False) as client:

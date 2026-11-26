@@ -1,0 +1,20 @@
+schema_version: 1
+module_path: ""
+title: Pixel Listen Platform — Root Documentation & Data Utilities
+scope:
+    - README.md
+    - DEVELOPMENT_DOCS.md
+    - OPTIMIZATION_PLAN.md
+    - PLUGIN_SONGS.md
+    - PLUGIN_SPEC.md
+    - spec.md
+    - plan.md
+    - .gitignore
+    - collocations_supplement.json
+    - filter_coding.py
+    - filter_models.py
+    - merge_collocations.py
+    - supplement_collocations.py
+source_files: []
+depends_on: []
+related_to: []

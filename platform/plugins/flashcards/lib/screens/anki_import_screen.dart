@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:file_picker/file_picker.dart';
+import 'package:shared_auth/shared_auth.dart';
 import 'package:shared_ui/shared_ui.dart';
 import 'package:http/http.dart' as http;
 
@@ -50,7 +51,7 @@ class _AnkiImportScreenState extends ConsumerState<AnkiImportScreen> {
         return;
       }
 
-      final uri = Uri.parse('http://localhost:8000/api/flashcards/import/anki');
+      final uri = Uri.parse('${ApiConfig.currentBaseUrl}/api/flashcards/import/anki');
       final request = http.MultipartRequest('POST', uri);
       request.files.add(http.MultipartFile.fromBytes(
         'file',
@@ -179,7 +180,7 @@ class _AnkiImportScreenState extends ConsumerState<AnkiImportScreen> {
     });
 
     try {
-      final uri = Uri.parse('http://localhost:8000/api/flashcards/import/csv');
+      final uri = Uri.parse('${ApiConfig.currentBaseUrl}/api/flashcards/import/csv');
       final cards = _buildCardsFromPreview();
       final response = await http.post(
         uri,

@@ -117,7 +117,7 @@ class _SongPlayerScreenState extends ConsumerState<SongPlayerScreen> {
     if (widget.artist != null && widget.artist!.isNotEmpty) {
       try {
         final streamUrl = Uri.parse(
-          'http://localhost:8000/api/songs/stream'
+          '${ApiConfig.currentBaseUrl}/api/songs/stream'
           '?artist=${Uri.encodeComponent(widget.artist!)}'
           '&title=${Uri.encodeComponent(widget.songTitle)}',
         );

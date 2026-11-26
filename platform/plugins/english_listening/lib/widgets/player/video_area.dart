@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
+import 'package:media_kit_video/media_kit_video.dart';
 import 'package:shared_ui/shared_ui.dart';
-import 'package:video_player/video_player.dart';
+
+import '../../services/media_player_adapter.dart';
 
 class VideoArea extends StatelessWidget {
-  final VideoPlayerController? controller;
+  final MediaController? controller;
   final bool isInitialized;
   final VoidCallback onTap;
 
@@ -54,7 +56,7 @@ class VideoArea extends StatelessWidget {
     return Stack(
       alignment: Alignment.center,
       children: [
-        VideoPlayer(controller!),
+        Video(controller: controller!.videoController!, controls: null),
         if (!controller!.value.isPlaying)
           Container(
             decoration: BoxDecoration(

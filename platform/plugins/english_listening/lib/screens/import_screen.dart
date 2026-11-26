@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:shared_auth/shared_auth.dart';
 import 'package:shared_ui/shared_ui.dart';
 
 import '../constants.dart';
@@ -178,8 +179,8 @@ class _ImportScreenState extends ConsumerState<ImportScreen> {
 
     try {
       _videoService ??= VideoImportService(
-        baseUrl: 'http://localhost:8000',
-        getToken: () => 'mock-token',
+        baseUrl: ApiConfig.currentBaseUrl,
+        getToken: () => AuthService.accessToken ?? 'mock-token',
       );
       final info = await _videoService!.parseUrl(url);
       setState(() {
@@ -211,8 +212,8 @@ class _ImportScreenState extends ConsumerState<ImportScreen> {
 
     try {
       _videoService ??= VideoImportService(
-        baseUrl: 'http://localhost:8000',
-        getToken: () => 'mock-token',
+        baseUrl: ApiConfig.currentBaseUrl,
+        getToken: () => AuthService.accessToken ?? 'mock-token',
       );
       final result = await _videoService!.download(url);
       final taskId = result['task_id'] as String;
@@ -270,7 +271,7 @@ class _ImportScreenState extends ConsumerState<ImportScreen> {
 
     if (videoPath == null || fileId == null || !mounted) return;
 
-    final streamUrl = 'http://localhost:8000/api/video/files/$fileId/stream';
+    final streamUrl = '${ApiConfig.currentBaseUrl}/api/video/files/$fileId/stream';
 
     String? subtitleContent;
     String? subtitleExtension;
@@ -278,8 +279,8 @@ class _ImportScreenState extends ConsumerState<ImportScreen> {
     if (subtitlePaths.isNotEmpty) {
       try {
         _videoService ??= VideoImportService(
-          baseUrl: 'http://localhost:8000',
-          getToken: () => 'mock-token',
+          baseUrl: ApiConfig.currentBaseUrl,
+          getToken: () => AuthService.accessToken ?? 'mock-token',
         );
 
         if (subtitlePaths.length >= 2) {

@@ -1,0 +1,1 @@
+Repository root for the Pixel Listen monorepo: project documentation, plugin integration spec, and Python utilities for curating the collocations dictionary used by the English listening Flutter plugin.

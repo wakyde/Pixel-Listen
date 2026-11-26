@@ -3,12 +3,12 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:video_player/video_player.dart';
 
 import '../../models/subtitle.dart';
 import '../../providers/player_provider.dart';
 import '../../services/ai_service.dart';
 import '../../services/cefr_detector.dart';
+import '../../services/media_player_adapter.dart';
 import '../../services/subtitle_parser.dart';
 import 'player_layout.dart';
 
@@ -30,7 +30,7 @@ class PlayerInitializer {
 
   final WidgetRef ref;
   final void Function(List<SubtitleCue> cues, SubtitleSource source) onCuesLoaded;
-  final void Function(VideoPlayerController controller) onVideoReady;
+  final void Function(MediaController controller) onVideoReady;
   final VoidCallback onError;
   final void Function(SubtitleSource source) onSourceChanged;
   final void Function({required bool isTranscribing, String? error}) onTranscribingStateChanged;
@@ -43,7 +43,7 @@ class PlayerInitializer {
 
   final CefrDetector _cefrDetector = CefrDetector();
 
-  VideoPlayerController? videoController;
+  MediaController? videoController;
 
   Future<void> initAll() async {
     final notifier = ref.read(playerProvider.notifier);
@@ -156,13 +156,13 @@ class PlayerInitializer {
     }).toList();
   }
 
-  Future<VideoPlayerController?> _initVideoController() async {
+  Future<MediaController?> _initVideoController() async {
     final path = mediaPath ?? subtitlePath;
     if (path == null || path.isEmpty) return null;
 
     final controller = path.startsWith('http://') || path.startsWith('https://') || path.startsWith('blob:')
-        ? VideoPlayerController.networkUrl(Uri.parse(path))
-        : VideoPlayerController.file(File(path));
+        ? MediaController.networkUrl(Uri.parse(path))
+        : MediaController.file(File(path));
 
     await controller.initialize();
     return controller;

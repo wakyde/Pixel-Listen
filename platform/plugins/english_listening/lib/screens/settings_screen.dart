@@ -280,6 +280,9 @@ class SettingsScreen extends ConsumerWidget {
             onPressed: () {
               ref.read(settingsProvider.notifier).setBackendUrl(controller.text);
               Navigator.pop(ctx);
+              ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(content: Text('已保存，重启 App 后生效')),
+              );
             },
             child: const Text('保存'),
           ),

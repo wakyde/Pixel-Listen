@@ -4,12 +4,14 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:media_kit_video/media_kit_video.dart';
 import 'package:shared_ui/shared_ui.dart';
-import 'package:video_player/video_player.dart';
 
 import '../models/subtitle.dart';
+import '../providers/ai_service_provider.dart';
 import '../services/ai_service.dart';
 import '../services/cefr_detector.dart';
+import '../services/media_player_adapter.dart';
 import '../utils/scoring.dart';
 import '../widgets/typing/char_diff_view.dart';
 
@@ -30,9 +32,9 @@ class TypingScreen extends ConsumerStatefulWidget {
 }
 
 class _TypingScreenState extends ConsumerState<TypingScreen> {
-  VideoPlayerController? _videoController;
+  MediaController? _videoController;
   final CefrDetector _cefrDetector = CefrDetector();
-  final AIService _aiService = AIService(getToken: () => 'mock-token');
+  late final AIService _aiService;
   bool _isVideoInitialized = false;
   String? _initError;
   List<SubtitleCue> _cues = [];
@@ -108,6 +110,7 @@ class _TypingScreenState extends ConsumerState<TypingScreen> {
   @override
   void initState() {
     super.initState();
+    _aiService = ref.read(aiServiceProvider);
     _initAll();
   }
 
@@ -125,14 +128,14 @@ class _TypingScreenState extends ConsumerState<TypingScreen> {
 
       if (widget.mediaPath != null) {
         if (widget.mediaPath!.startsWith('blob:') || widget.mediaPath!.startsWith('http')) {
-          _videoController = VideoPlayerController.networkUrl(
+          _videoController = MediaController.networkUrl(
             Uri.parse(widget.mediaPath!),
           );
         } else {
-          _videoController = VideoPlayerController.file(File(widget.mediaPath!));
+          _videoController = MediaController.file(File(widget.mediaPath!));
         }
       } else {
-        _videoController = VideoPlayerController.networkUrl(
+        _videoController = MediaController.networkUrl(
           Uri.parse(_sampleVideoUrl),
         );
       }
@@ -768,7 +771,7 @@ class _TypingScreenState extends ConsumerState<TypingScreen> {
 
     return AspectRatio(
       aspectRatio: _videoController!.value.aspectRatio,
-      child: VideoPlayer(_videoController!),
+      child: Video(controller: _videoController!.videoController!, controls: null),
     );
   }
 

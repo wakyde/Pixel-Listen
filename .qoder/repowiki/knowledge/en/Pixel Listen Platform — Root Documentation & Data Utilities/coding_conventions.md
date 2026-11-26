@@ -1,0 +1,3 @@
+- Collocation entries in `collocations.json` are stored as a flat object keyed by the exact phrase string, with each value carrying `type` and `meaning` fields.
+- The merge script deduplicates supplements by lowercased key against existing entries and writes the output sorted first by a fixed type order (phrasalVerb → prepositional → noun → adjective → idiom) then alphabetically.
+- Plugin contracts are defined once in `PLUGIN_SPEC.md` and enforced through the `PlatformPlugin` abstract class that every Flutter package under `platform/plugins/` must implement.

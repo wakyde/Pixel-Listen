@@ -1,11 +1,12 @@
 import 'dart:convert';
 
 import 'package:http/http.dart' as http;
+import 'package:shared_auth/shared_auth.dart';
 
 import '../models/search_models.dart';
 
 class SongSearchService {
-  static const _backendBase = 'http://localhost:8000/api/songs';
+  static String get _backendBase => '${ApiConfig.currentBaseUrl}/api/songs';
   static const _itunesBase = 'https://itunes.apple.com';
   static const _lyricsOvhBase = 'https://api.lyrics.ovh/v1';
 

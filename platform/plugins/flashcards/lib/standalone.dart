@@ -8,7 +8,10 @@ import 'screens/review_screen.dart';
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
-  await AuthService.initialize(mockMode: true);
+  await AuthService.initialize(
+    baseUrl: await ApiConfig.baseUrl(),
+    mockMode: true,
+  );
   await AppDatabase.initialize(mode: DatabaseMode.isolated);
 
   runApp(

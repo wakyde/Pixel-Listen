@@ -1,0 +1,1 @@
+Flutter 3.x monorepo (Shell + plugins + shared packages) + FastAPI backend; frontend web player uses React 18 + TypeScript + Vite + Zustand + IndexedDB + Web Audio API; collocation dataset is a plain JSON dictionary keyed by phrase text.

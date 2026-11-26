@@ -24,12 +24,21 @@ class AuthService {
   static User? _currentUser;
   static User? get currentUser => _currentUser;
 
+  static bool _mockMode = false;
+  static bool get isMockMode => _mockMode;
+
+  static String? _accessToken;
+
+  /// 当前访问令牌；mock 模式下返回后端认可的 'mock-token'。
+  static String? get accessToken => _mockMode ? 'mock-token' : _accessToken;
+
   static bool get isLoggedIn => _currentUser != null;
 
   static Future<void> initialize({
     bool mockMode = false,
     String baseUrl = 'http://localhost:8000',
   }) async {
+    _mockMode = mockMode;
     _dio = Dio(BaseOptions(
       baseUrl: baseUrl,
       connectTimeout: const Duration(seconds: 10),
@@ -53,6 +62,7 @@ class AuthService {
     final prefs = await SharedPreferences.getInstance();
     final token = prefs.getString(_tokenKey);
     if (token != null) {
+      _accessToken = token;
       try {
         _dio.options.headers['Authorization'] = 'Bearer $token';
         final response = await _dio.get('/api/auth/me');
@@ -101,6 +111,7 @@ class AuthService {
 
   static Future<void> logout() async {
     _currentUser = null;
+    _accessToken = null;
     _userController.add(null);
     _dio.options.headers.remove('Authorization');
     final prefs = await SharedPreferences.getInstance();
@@ -127,6 +138,7 @@ class AuthService {
   }
 
   static Future<void> _saveTokens(AuthTokens tokens) async {
+    _accessToken = tokens.accessToken;
     _dio.options.headers['Authorization'] = 'Bearer ${tokens.accessToken}';
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(_tokenKey, tokens.accessToken);

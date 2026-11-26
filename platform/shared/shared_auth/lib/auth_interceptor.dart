@@ -1,6 +1,8 @@
 import 'package:dio/dio.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'api_config.dart';
+
 class AuthInterceptor extends Interceptor {
   @override
   void onError(DioException err, ErrorInterceptorHandler handler) {
@@ -24,7 +26,7 @@ class AuthInterceptor extends Interceptor {
 
     try {
       final dio = Dio(BaseOptions(
-        baseUrl: 'http://localhost:8000',
+        baseUrl: ApiConfig.currentBaseUrl,
         connectTimeout: const Duration(seconds: 10),
       ));
       final response = await dio.post('/api/auth/refresh', data: {

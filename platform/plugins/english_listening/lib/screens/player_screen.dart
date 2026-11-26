@@ -5,11 +5,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:shared_ui/shared_ui.dart';
-import 'package:video_player/video_player.dart';
 
 import '../constants.dart';
 import '../models/subtitle.dart';
 import '../providers/ab_loop_history.dart';
+import '../providers/ai_service_provider.dart';
 import '../providers/favorites_store.dart';
 import '../providers/flashcard_store.dart';
 import '../providers/listening_history_store.dart';
@@ -20,6 +20,7 @@ import '../services/collocation_detector.dart';
 import '../services/file_picker_factory.dart';
 import '../services/file_picker_service.dart';
 import '../services/media_scanner.dart';
+import '../services/media_player_adapter.dart';
 import '../services/subtitle_parser.dart';
 import '../services/ai_service.dart';
 import '../widgets/player/tutor_chat_panel.dart';
@@ -56,10 +57,10 @@ class PlayerScreen extends ConsumerStatefulWidget {
 }
 
 class _PlayerScreenState extends ConsumerState<PlayerScreen> {
-  VideoPlayerController? _videoController;
+  MediaController? _videoController;
   final CefrDetector _cefrDetector = CefrDetector();
   final CollocationDetector _collocationDetector = CollocationDetector();
-  final AIService _aiService = AIService(getToken: () => 'mock-token');
+  late final AIService _aiService;
   final FilePickerService _picker = createFilePickerService();
   bool _isCollocationDetecting = false;
   bool _isLookingUp = false;
@@ -83,6 +84,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
   @override
   void initState() {
     super.initState();
+    _aiService = ref.read(aiServiceProvider);
     _keyboardHandler = PlayerKeyboardHandler(
       onPlayPause: _handlePlayPause,
       onSeekBack5s: () {
@@ -224,9 +226,9 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
     _videoController?.dispose();
 
     if (episode.path.startsWith('blob:') || episode.path.startsWith('http')) {
-      _videoController = VideoPlayerController.networkUrl(Uri.parse(episode.path));
+      _videoController = MediaController.networkUrl(Uri.parse(episode.path));
     } else {
-      _videoController = VideoPlayerController.file(File(episode.path));
+      _videoController = MediaController.file(File(episode.path));
     }
 
     await _videoController!.initialize();

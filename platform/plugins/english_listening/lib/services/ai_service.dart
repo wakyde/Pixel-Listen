@@ -6,13 +6,11 @@ import 'package:http/http.dart' as http;
 import '../models/subtitle.dart';
 
 class AIService {
-  static const _defaultBaseUrl = 'http://localhost:8000';
-
   final String baseUrl;
   final String Function() getToken;
 
   AIService({
-    this.baseUrl = _defaultBaseUrl,
+    required this.baseUrl,
     required this.getToken,
   });
 
