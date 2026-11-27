@@ -57,7 +57,7 @@ class MediaController extends ChangeNotifier {
 
   Future<void> initialize() async {
     final player = Player(
-      configuration: const PlayerConfiguration(logLevel: MPVLogLevel.none),
+      configuration: const PlayerConfiguration(logLevel: MPVLogLevel.error),
     );
     _player = player;
     _videoController = VideoController(player);

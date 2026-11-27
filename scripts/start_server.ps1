@@ -1,4 +1,4 @@
-# 启动后端服务（自动激活虚拟环境）
+﻿# 启动后端服务（自动激活虚拟环境）
 $ErrorActionPreference = 'Stop'
 $serverDir = Join-Path $PSScriptRoot '..\platform\server'
 Set-Location $serverDir

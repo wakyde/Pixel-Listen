@@ -32,6 +32,11 @@ set(CMAKE_CXX_FLAGS_PROFILE "${CMAKE_CXX_FLAGS_RELEASE}")
 # Use Unicode for all projects.
 add_definitions(-DUNICODE -D_UNICODE)
 
+# Force UTF-8 source/execution charset so plugin sources with non-ASCII
+# comments don't trigger C4819 (treated as error by /WX) on non-UTF-8
+# system code pages (e.g. CP936).
+add_compile_options(/utf-8)
+
 # Compilation settings that should be applied to most targets.
 #
 # Be cautious about adding new options here, as plugins use this function by

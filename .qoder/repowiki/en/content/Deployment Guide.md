@@ -10,7 +10,22 @@
 - [platform/shell/pubspec.yaml](file://platform/shell/pubspec.yaml)
 - [platform/shell/android/app/build.gradle.kts](file://platform/shell/android/app/build.gradle.kts)
 - [platform/shell/ios/Runner/Info.plist](file://platform/shell/ios/Runner/Info.plist)
+- [scripts/check_all.ps1](file://scripts/check_all.ps1)
+- [scripts/run_windows.ps1](file://scripts/run_windows.ps1)
+- [scripts/start_server.ps1](file://scripts/start_server.ps1)
+- [platform/shell/windows/CMakeLists.txt](file://platform/shell/windows/CMakeLists.txt)
+- [platform/shell/lib/main.dart](file://platform/shell/lib/main.dart)
+- [platform/plugins/english_listening/lib/standalone.dart](file://platform/plugins/english_listening/lib/standalone.dart)
+- [platform/shell/windows/runner/main.cpp](file://platform/shell/windows/runner/main.cpp)
 </cite>
+
+## Update Summary
+**Changes Made**
+- Added comprehensive Windows platform support documentation including PowerShell development scripts
+- Updated desktop deployment section with Windows-specific build and runtime requirements
+- Added MediaKit initialization requirements for cross-platform media playback
+- Enhanced Windows development workflow with automated scripts for checking, running, and server management
+- Updated architecture diagrams to reflect Windows platform integration
 
 ## Table of Contents
 1. [Introduction](#introduction)
@@ -25,7 +40,7 @@
 10. [Appendices](#appendices)
 
 ## Introduction
-This guide provides comprehensive deployment instructions for Pixel Listen across Android, iOS, Web, and Desktop platforms, as well as production setup for the FastAPI backend. It covers environment configuration, CI/CD pipeline design, app store submission steps, monitoring, scaling, load balancing, disaster recovery, troubleshooting, and performance optimization.
+This guide provides comprehensive deployment instructions for Pixel Listen across Android, iOS, Web, and Desktop platforms (including Windows), as well as production setup for the FastAPI backend. It covers environment configuration, CI/CD pipeline design, app store submission steps, monitoring, scaling, load balancing, disaster recovery, troubleshooting, and performance optimization. The project now includes full Windows platform support with PowerShell development scripts and MediaKit initialization requirements.
 
 ## Project Structure
 Pixel Listen consists of:
@@ -33,6 +48,7 @@ Pixel Listen consists of:
 - A FastAPI backend providing authentication, media handling, AI features, favorites, flashcards, sync, and Anki import/export.
 - Shared Dart packages for auth, database, and UI components.
 - Feature plugins for English listening, songs, and flashcards.
+- PowerShell development scripts for Windows platform automation.
 
 ```mermaid
 graph TB
@@ -40,6 +56,7 @@ subgraph "Client Apps"
 Shell["Flutter Shell App"]
 Plugins["Feature Plugins<br/>english_listening, english_songs, flashcards"]
 Shared["Shared Packages<br/>shared_auth, shared_db, shared_ui"]
+WindowsScripts["PowerShell Scripts<br/>check_all.ps1, run_windows.ps1, start_server.ps1"]
 end
 subgraph "Backend"
 API["FastAPI App"]
@@ -52,6 +69,8 @@ Plugins --> Shared
 Shell --> API
 API --> DB
 API --> Config
+WindowsScripts --> Shell
+WindowsScripts --> API
 ```
 
 **Diagram sources**
@@ -59,6 +78,9 @@ API --> Config
 - [platform/server/main.py:1-42](file://platform/server/main.py#L1-L42)
 - [platform/server/database.py:1-176](file://platform/server/database.py#L1-L176)
 - [platform/server/config.py:1-23](file://platform/server/config.py#L1-L23)
+- [scripts/check_all.ps1:1-34](file://scripts/check_all.ps1#L1-L34)
+- [scripts/run_windows.ps1:1-6](file://scripts/run_windows.ps1#L1-L6)
+- [scripts/start_server.ps1:1-12](file://scripts/start_server.ps1#L1-L12)
 
 **Section sources**
 - [README.md:1-39](file://README.md#L1-L39)
@@ -68,27 +90,32 @@ API --> Config
 - Backend entrypoint and middleware: FastAPI app with CORS and health endpoint.
 - Configuration: Pydantic settings loaded from .env.
 - Database: Async SQLAlchemy models and session management.
-- Client: Flutter shell app composing plugins and shared packages.
+- Client: Flutter shell app composing plugins and shared packages with MediaKit initialization.
+- Windows Platform Support: PowerShell scripts for development automation and MediaKit initialization requirements.
 
 Key responsibilities:
 - Backend: Authentication, media processing, AI integrations, favorites, flashcards, sync, Anki import/export.
-- Client: Cross-platform UI, local storage, plugin orchestration, notifications.
+- Client: Cross-platform UI, local storage, plugin orchestration, notifications, media playback via MediaKit.
+- Windows Development: Automated testing, building, and server management through PowerShell scripts.
 
 **Section sources**
 - [platform/server/main.py:1-42](file://platform/server/main.py#L1-L42)
 - [platform/server/config.py:1-23](file://platform/server/config.py#L1-L23)
 - [platform/server/database.py:1-176](file://platform/server/database.py#L1-L176)
 - [platform/shell/pubspec.yaml:1-36](file://platform/shell/pubspec.yaml#L1-L36)
+- [platform/shell/lib/main.dart:1-25](file://platform/shell/lib/main.dart#L1-L25)
 
 ## Architecture Overview
-The system comprises a Flutter client communicating with a FastAPI backend over HTTP(S). The backend uses async SQLAlchemy to interact with a database. Settings are injected via environment variables.
+The system comprises a Flutter client communicating with a FastAPI backend over HTTP(S). The backend uses async SQLAlchemy to interact with a database. Settings are injected via environment variables. The client initializes MediaKit for cross-platform media playback and supports Windows platform through PowerShell development scripts.
 
 ```mermaid
 sequenceDiagram
 participant Client as "Flutter Client"
+participant WinScripts as "PowerShell Scripts"
 participant API as "FastAPI Server"
 participant DB as "Database"
 participant Config as "Settings (.env)"
+WinScripts->>Client : "Development automation"
 Client->>API : "HTTP request (auth/media/AI/etc.)"
 API->>Config : "Load settings"
 API->>DB : "Async query/mutation"
@@ -100,6 +127,7 @@ API-->>Client : "JSON response"
 - [platform/server/main.py:1-42](file://platform/server/main.py#L1-L42)
 - [platform/server/config.py:1-23](file://platform/server/config.py#L1-L23)
 - [platform/server/database.py:1-176](file://platform/server/database.py#L1-L176)
+- [scripts/check_all.ps1:1-34](file://scripts/check_all.ps1#L1-L34)
 
 ## Detailed Component Analysis
 
@@ -152,12 +180,10 @@ Recommendations:
 - [platform/server/database.py:1-176](file://platform/server/database.py#L1-L176)
 
 #### SSL Certificate Management
-- Obtain certificates from Let’s Encrypt or your provider.
+- Obtain certificates from Let's Encrypt or your provider.
 - Place certs at known paths and configure nginx/Caddy to terminate TLS.
 - Automate renewal with certbot or ACME client.
 - Ensure the backend runs behind the reverse proxy; do not expose uvicorn directly.
-
-[No sources needed since this section provides general guidance]
 
 ### Mobile Build Configurations
 
@@ -180,7 +206,7 @@ Steps:
 
 Steps:
 - Configure signing and provisioning profiles in Xcode.
-- Ensure entitlements and capabilities match your app’s needs.
+- Ensure entitlements and capabilities match your app's needs.
 - Archive and distribute via TestFlight/App Store Connect.
 
 **Section sources**
@@ -195,13 +221,48 @@ Steps:
 - Deploy to a static hosting service (e.g., Cloudflare Pages, Vercel, S3 + CloudFront).
 - Configure DNS and HTTPS.
 
-[No sources needed since this section provides general guidance]
-
 #### Desktop (Linux, macOS, Windows)
 - Flutter desktop targets are included in the project structure.
 - Sign and notarize per platform guidelines before distribution.
+- **Updated**: Windows platform now includes comprehensive PowerShell development scripts and MediaKit initialization requirements.
 
-[No sources needed since this section provides general guidance]
+**Updated** Added Windows platform support with PowerShell automation scripts and MediaKit initialization for cross-platform media playback.
+
+**Section sources**
+- [platform/shell/windows/CMakeLists.txt:1-109](file://platform/shell/windows/CMakeLists.txt#L1-L109)
+- [platform/shell/lib/main.dart:1-25](file://platform/shell/lib/main.dart#L1-L25)
+
+### Windows Platform Support
+
+#### PowerShell Development Scripts
+The project includes three PowerShell scripts for Windows development automation:
+
+**check_all.ps1** - Comprehensive validation script that runs dart analyze and flutter test across all packages (shell, english_listening, english_songs, flashcards).
+
+**run_windows.ps1** - Simplified script to launch the Windows client application.
+
+**start_server.ps1** - Backend server launcher with automatic virtual environment detection and activation.
+
+#### MediaKit Initialization Requirements
+MediaKit must be initialized before Flutter widgets are built to ensure proper media playback functionality across all platforms including Windows.
+
+Initialization is performed in:
+- Main application entry point (`platform/shell/lib/main.dart`)
+- Standalone plugin entry point (`platform/plugins/english_listening/lib/standalone.dart`)
+
+#### Windows Build Configuration
+- CMake configuration for Windows desktop builds
+- Visual Studio 2022 Build Tools integration
+- MSVC compiler and Windows SDK requirements
+- Unicode compilation flags and exception handling configuration
+
+**Section sources**
+- [scripts/check_all.ps1:1-34](file://scripts/check_all.ps1#L1-L34)
+- [scripts/run_windows.ps1:1-6](file://scripts/run_windows.ps1#L1-L6)
+- [scripts/start_server.ps1:1-12](file://scripts/start_server.ps1#L1-L12)
+- [platform/shell/lib/main.dart:1-25](file://platform/shell/lib/main.dart#L1-L25)
+- [platform/plugins/english_listening/lib/standalone.dart:1-29](file://platform/plugins/english_listening/lib/standalone.dart#L1-L29)
+- [platform/shell/windows/CMakeLists.txt:1-109](file://platform/shell/windows/CMakeLists.txt#L1-L109)
 
 ### App Store Submission Processes
 
@@ -210,21 +271,15 @@ Steps:
 - Complete store listing, privacy policy, and content rating.
 - Upload AAB and submit for review.
 
-[No sources needed since this section provides general guidance]
-
 #### Apple App Store (iOS)
 - Archive in Xcode and upload via Transporter/App Store Connect.
 - Fill out app metadata, screenshots, and privacy details.
 - Submit for review and handle feedback.
 
-[No sources needed since this section provides general guidance]
-
 ### Web Deployment Strategies
 - Serve static assets via a CDN for performance.
 - Enable caching headers and compression.
 - Configure reverse proxy for WebSocket support if used.
-
-[No sources needed since this section provides general guidance]
 
 ### Environment Variable Management and Best Practices
 - Centralize secrets in a secure vault (e.g., cloud secret manager).
@@ -233,18 +288,14 @@ Steps:
 - Validate required variables at startup.
 - Rotate secrets periodically.
 
-[No sources needed since this section provides general guidance]
-
 ### Monitoring and Observability
 - Expose metrics endpoints (application-level counters, latency).
 - Aggregate logs centrally (structured JSON logs).
 - Set up alerting for error rates, latency spikes, and resource exhaustion.
 - Monitor database connections and slow queries.
 
-[No sources needed since this section provides general guidance]
-
 ## Dependency Analysis
-The Flutter shell depends on shared packages and feature plugins. The backend depends on FastAPI, SQLAlchemy, and optional AI providers.
+The Flutter shell depends on shared packages and feature plugins. The backend depends on FastAPI, SQLAlchemy, and optional AI providers. MediaKit is now a core dependency for cross-platform media playback.
 
 ```mermaid
 graph LR
@@ -254,9 +305,12 @@ Shell --> SharedUi["shared_ui"]
 Shell --> PluginEL["plugins/english_listening"]
 Shell --> PluginSongs["plugins/english_songs"]
 Shell --> PluginFlash["plugins/flashcards"]
+Shell --> MediaKit["media_kit"]
 API["FastAPI main.py"] --> Routers["routers/*"]
 API --> DBMod["database.py"]
 API --> Cfg["config.py"]
+WinScripts["PowerShell Scripts"] --> Shell
+WinScripts --> API
 ```
 
 **Diagram sources**
@@ -264,6 +318,7 @@ API --> Cfg["config.py"]
 - [platform/server/main.py:1-42](file://platform/server/main.py#L1-L42)
 - [platform/server/database.py:1-176](file://platform/server/database.py#L1-L176)
 - [platform/server/config.py:1-23](file://platform/server/config.py#L1-L23)
+- [scripts/check_all.ps1:1-34](file://scripts/check_all.ps1#L1-L34)
 
 **Section sources**
 - [platform/shell/pubspec.yaml:1-36](file://platform/shell/pubspec.yaml#L1-L36)
@@ -277,10 +332,12 @@ API --> Cfg["config.py"]
   - Offload heavy tasks to background workers.
 - Client:
   - Minimize payload sizes; paginate lists.
-  - Use efficient media streaming and caching strategies.
+  - Use efficient media streaming and caching strategies with MediaKit.
   - Profile rendering and memory usage on mobile devices.
-
-[No sources needed since this section provides general guidance]
+  - Initialize MediaKit early for optimal media playback performance.
+- Windows Platform:
+  - Leverage PowerShell scripts for automated testing and deployment.
+  - Optimize CMake build configurations for Windows releases.
 
 ## Troubleshooting Guide
 Common issues and resolutions:
@@ -297,15 +354,20 @@ Common issues and resolutions:
 - High latency:
   - Inspect AI provider rate limits and timeouts.
   - Add retries and backoff for external calls.
+- **Updated**: Windows platform issues:
+  - MediaKit initialization failures: Ensure `MediaKit.ensureInitialized()` is called before widget building.
+  - PowerShell script execution: Check execution policy with `Set-ExecutionPolicy RemoteSigned`.
+  - Build toolchain issues: Verify Visual Studio 2022 Build Tools installation with C++ desktop development workload.
+  - FFmpeg dependency: Ensure FFmpeg is installed via winget for media format support.
 
 **Section sources**
 - [platform/server/main.py:22-28](file://platform/server/main.py#L22-L28)
 - [platform/server/config.py:6-20](file://platform/server/config.py#L6-L20)
+- [platform/shell/lib/main.dart:9-11](file://platform/shell/lib/main.dart#L9-L11)
+- [scripts/check_all.ps1:1-34](file://scripts/check_all.ps1#L1-L34)
 
 ## Conclusion
-You now have a complete deployment blueprint for Pixel Listen across platforms and environments. Follow the production checklist, secure your secrets, enable HTTPS, and implement monitoring and autoscaling to ensure reliability and performance.
-
-[No sources needed since this section summarizes without analyzing specific files]
+You now have a complete deployment blueprint for Pixel Listen across platforms and environments, including comprehensive Windows platform support with PowerShell development automation and MediaKit initialization requirements. Follow the production checklist, secure your secrets, enable HTTPS, and implement monitoring and autoscaling to ensure reliability and performance.
 
 ## Appendices
 
@@ -320,8 +382,9 @@ You now have a complete deployment blueprint for Pixel Listen across platforms a
 - Artifacts:
   - Publish AAB/IPA to internal repos or app stores.
   - Push Docker images to a registry.
-
-[No sources needed since this section provides general guidance]
+- **Updated**: Windows platform integration:
+  - Include PowerShell script execution for automated testing.
+  - Build Windows desktop binaries using CMake and Visual Studio toolchain.
 
 ### Scaling and Load Balancing
 - Horizontal scaling:
@@ -332,8 +395,6 @@ You now have a complete deployment blueprint for Pixel Listen across platforms a
 - Caching:
   - Introduce Redis for session/cache layers if applicable.
 
-[No sources needed since this section provides general guidance]
-
 ### Disaster Recovery
 - Backups:
   - Schedule automated backups for the database and media storage.
@@ -342,4 +403,23 @@ You now have a complete deployment blueprint for Pixel Listen across platforms a
 - Failover:
   - Configure multi-region deployments for critical services.
 
-[No sources needed since this section provides general guidance]
+### Windows Development Workflow
+- Toolchain setup:
+  - Flutter SDK 3.x stable version
+  - Visual Studio 2022 Build Tools with C++ desktop development
+  - Python 3.11+ with virtual environment support
+  - FFmpeg for media format support
+- Development commands:
+  - `.\scripts\check_all.ps1` - Run all validations
+  - `.\scripts\run_windows.ps1` - Launch Windows client
+  - `.\scripts\start_server.ps1` - Start backend server
+- MediaKit requirements:
+  - Initialize before Flutter widget building
+  - Ensure proper disposal of media resources
+  - Handle platform-specific media codec availability
+
+**Section sources**
+- [README.md:25-62](file://README.md#L25-L62)
+- [scripts/check_all.ps1:1-34](file://scripts/check_all.ps1#L1-L34)
+- [scripts/run_windows.ps1:1-6](file://scripts/run_windows.ps1#L1-L6)
+- [scripts/start_server.ps1:1-12](file://scripts/start_server.ps1#L1-L12)

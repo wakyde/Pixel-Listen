@@ -1,1 +1,0 @@
-Web player dev server: `npm install && npm run dev` on http://localhost:5173. Collocation dataset merge: run `python merge_collocations.py` to merge `collocations_supplement.json` into `platform/plugins/english_listening/assets/collocations.json`. Model filter: `python filter_coding.py` reads `/tmp/llmfit_tool.json` and prints top-20 coding-capable models sorted by score.

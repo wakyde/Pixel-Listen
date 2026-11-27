@@ -7,6 +7,13 @@
 - [database.py](file://platform/server/database.py)
 </cite>
 
+## Update Summary
+**Changes Made**
+- Updated provider configuration section to reflect optional settings with graceful fallback handling
+- Enhanced troubleshooting guide with new error scenarios for missing configurations
+- Added detailed explanation of provider selection logic with optional configuration support
+- Updated architecture diagrams to show graceful degradation when providers are unavailable
+
 ## Table of Contents
 1. [Introduction](#introduction)
 2. [Project Structure](#project-structure)
@@ -22,16 +29,21 @@
 ## Introduction
 This document provides comprehensive API documentation for the AI-powered language learning features exposed by the server. It covers grammar analysis, vocabulary detection, sentence translation, and related learning utilities such as cloze generation, example generation, word lookup, mistake analysis, dictation generation, chunk evaluation, memo template generation, and audio transcription.
 
-The API integrates multiple AI providers through a unified fallback mechanism: Ollama, MLX, Gemini, DeepSeek, and Groq. It also includes response caching, input validation, structured JSON parsing, and error handling for service failures.
+The API integrates multiple AI providers through a unified fallback mechanism that supports **optional provider configuration with graceful handling of missing configurations**: Ollama, MLX, Gemini, DeepSeek, and Groq. The system automatically detects available providers and gracefully degrades when configurations are missing, ensuring service continuity even when some providers are unavailable.
 
 ## Project Structure
-The AI services are implemented as FastAPI endpoints under the `/api/ai` router. Configuration is centralized in a settings module, and persistent caching is backed by an asynchronous SQLAlchemy database model.
+The AI services are implemented as FastAPI endpoints under the `/api/ai` router. Configuration is centralized in a settings module with **optional provider credentials**, and persistent caching is backed by an asynchronous SQLAlchemy database model.
 
 ```mermaid
 graph TB
 Client["Client"] --> Router["FastAPI Router<br/>/api/ai/*"]
 Router --> CacheDB["AI Cache DB<br/>AiCache table"]
-Router --> Providers["AI Providers<br/>Ollama / MLX / Gemini / DeepSeek / Groq"]
+Router --> ProviderSelector["Provider Selector<br/>Optional Config Detection"]
+ProviderSelector --> Ollama["Ollama<br/>Optional"]
+ProviderSelector --> MLX["MLX<br/>Optional"]
+ProviderSelector --> Gemini["Gemini<br/>Optional"]
+ProviderSelector --> DeepSeek["DeepSeek<br/>Optional"]
+ProviderSelector --> Groq["Groq<br/>Optional"]
 Router --> Whisper["Groq Whisper<br/>Audio Transcription"]
 ```
 
@@ -49,7 +61,8 @@ Router --> Whisper["Groq Whisper<br/>Audio Transcription"]
 ## Core Components
 - API Router: Defines all AI-related endpoints under `/api/ai`.
 - Request/Response Models: Pydantic models define inputs and outputs for each endpoint.
-- Provider Abstraction: Functions call specific providers; a fallback orchestrator tries multiple providers in order.
+- **Optional Provider Abstraction**: Functions check configuration availability before attempting calls; missing configs return None for graceful fallback.
+- **Graceful Fallback Orchestrator**: Tries multiple providers in order, automatically skipping unavailable ones.
 - Caching Layer: Database-backed cache with TTL to reduce repeated AI calls.
 - Audio Pipeline: Media extraction, Groq Whisper transcription, and SRT serialization.
 
@@ -57,6 +70,7 @@ Key responsibilities:
 - Input validation and length limits.
 - Prompt construction with system prompts tailored to each task.
 - Robust JSON parsing from provider responses.
+- **Optional configuration detection and graceful degradation**.
 - Consistent error responses for unavailable or malformed results.
 
 **Section sources**
@@ -65,11 +79,11 @@ Key responsibilities:
 - [ai.py:228-375](file://platform/server/routers/ai.py#L228-L375)
 
 ## Architecture Overview
-The AI request flow follows a consistent pattern:
+The AI request flow follows a consistent pattern with **graceful provider selection**:
 1. Validate input.
 2. Check cache.
 3. Build system prompt and user prompt.
-4. Call provider fallback chain.
+4. Call provider fallback chain with **automatic skip of unconfigured providers**.
 5. Parse and validate JSON response.
 6. Write to cache (if successful).
 7. Return structured response.
@@ -89,16 +103,17 @@ Cache-->>Router : cached result
 Router-->>Client : cached response
 else Cache miss
 Router->>Fallback : build prompts + call fallback
-Fallback->>Provider : try Ollama
-Provider-->>Fallback : optional success/failure
-Fallback->>Provider : try MLX
-Provider-->>Fallback : optional success/failure
-Fallback->>Provider : try Gemini
-Provider-->>Fallback : optional success/failure
-Fallback->>Provider : try DeepSeek
-Provider-->>Fallback : optional success/failure
-Fallback->>Provider : try Groq
-Provider-->>Fallback : optional success/failure
+Note over Fallback : Check config availability
+Fallback->>Provider : try Ollama (skip if not configured)
+Provider-->>Fallback : None if not configured
+Fallback->>Provider : try MLX (skip if not configured)
+Provider-->>Fallback : None if not configured
+Fallback->>Provider : try Gemini (skip if not configured)
+Provider-->>Fallback : None if not configured
+Fallback->>Provider : try DeepSeek (skip if not configured)
+Provider-->>Fallback : None if not configured
+Fallback->>Provider : try Groq (skip if not configured)
+Provider-->>Fallback : None if not configured
 alt Success
 Fallback-->>Router : parsed content
 Router->>Cache : _write_cache(task_type, text, response)
@@ -130,7 +145,7 @@ end
   - Validates input length.
   - Checks cache by task type and text.
   - Builds a translator system prompt and user prompt.
-  - Calls provider fallback chain.
+  - Calls provider fallback chain with **automatic skip of unconfigured providers**.
   - Writes result to cache on success.
   - Returns 503 if no provider responds.
 
@@ -258,7 +273,7 @@ end
   - Validates question length.
   - Uses composite cache key based on question and current subtitle.
   - Builds a friendly tutor system prompt instructing concise, encouraging answers in Chinese with English examples.
-  - Calls provider fallback chain.
+  - Calls provider fallback chain with **automatic skip of unconfigured providers**.
   - Caches and returns answer.
 
 **Section sources**
@@ -374,18 +389,18 @@ end
 
 ## Dependency Analysis
 The AI router depends on:
-- Settings configuration for provider credentials and URLs.
+- **Settings configuration with optional provider credentials** for provider connectivity.
 - Database session for caching.
 - HTTP client for provider calls.
 - Optional external tools (ffmpeg) for audio processing.
 
 ```mermaid
 graph LR
-Router["AI Router"] --> Config["Settings<br/>config.py"]
+Router["AI Router"] --> Config["Settings<br/>config.py<br/>(Optional Provider Config)"]
 Router --> DB["AsyncSession<br/>database.py"]
 Router --> HTTP["httpx.AsyncClient"]
 Router --> FFmpeg["ffmpeg (external)"]
-Router --> Providers["Ollama / MLX / Gemini / DeepSeek / Groq"]
+Router --> Providers["Ollama / MLX / Gemini / DeepSeek / Groq<br/>(All Optional)"]
 ```
 
 **Diagram sources**
@@ -402,24 +417,28 @@ Router --> Providers["Ollama / MLX / Gemini / DeepSeek / Groq"]
 ## Performance Considerations
 - Response Caching: All AI endpoints use a database-backed cache with a 24-hour TTL to avoid redundant calls. Cache keys vary per task type and input normalization.
 - Input Limits: Endpoints enforce maximum lengths to control token usage and cost.
-- Provider Timeouts: Provider calls use timeouts (e.g., 60 seconds for LLMs, 300 seconds for Whisper) to prevent hanging requests.
+- **Provider Timeouts with Graceful Degradation**: Provider calls use timeouts (e.g., 60 seconds for LLMs, 300 seconds for Whisper) to prevent hanging requests. Unconfigured providers are skipped instantly without timeout delays.
 - File-Based Subtitle Cache: Transcription results are persisted to disk to avoid reprocessing identical media files.
 - Concurrency Guard: A global flag prevents overlapping transcription jobs.
 
 Optimization recommendations:
+- Configure only the providers you need to reduce configuration overhead.
 - Prefer smaller models where quality permits (e.g., local Ollama models).
 - Batch similar requests at the client layer to reduce network overhead.
 - Tune cache TTL per feature based on volatility of results.
 - Monitor provider latency and adjust timeouts accordingly.
-
-[No sources needed since this section provides general guidance]
+- **Use minimal provider configuration to improve startup performance**.
 
 ## Troubleshooting Guide
 Common issues and resolutions:
+- **Missing Provider Configuration**:
+  - Symptom: Service works but uses fewer providers than expected.
+  - Cause: Some provider credentials are not configured in environment variables.
+  - Resolution: Set required environment variables in `.env` (see Configuration). The system will automatically skip unconfigured providers.
 - AI Service Unavailable:
   - Symptom: 503 status with detail `AI_SERVICE_UNAVAILABLE`.
-  - Cause: All providers failed to respond or returned empty content.
-  - Resolution: Verify provider credentials and connectivity; ensure at least one provider is configured.
+  - Cause: All configured providers failed to respond or returned empty content.
+  - Resolution: Verify provider credentials and connectivity; ensure at least one provider is properly configured.
 - AI Response Parse Error:
   - Symptom: 500 status with detail `AI_RESPONSE_PARSE_ERROR`.
   - Cause: Provider did not return valid JSON matching expected schema.
@@ -432,7 +451,7 @@ Common issues and resolutions:
   - Resolution: Ensure ffmpeg is installed and accessible; verify media path validity.
 
 Error handling patterns:
-- Provider functions catch exceptions and return None, allowing fallback to next provider.
+- **Provider functions check configuration availability first and return None if not configured**, allowing seamless fallback to next provider.
 - Endpoints raise HTTPException with descriptive details for invalid inputs and parse errors.
 - Cache writes occur only after successful provider responses.
 
@@ -443,55 +462,68 @@ Error handling patterns:
 - [ai.py:614-654](file://platform/server/routers/ai.py#L614-L654)
 
 ## Conclusion
-The AI Services API offers a robust, multi-provider framework for language learning tasks. It standardizes prompt engineering, response parsing, and caching while providing resilient fallback logic across providers. The design emphasizes predictable behavior, clear error signaling, and efficient reuse of AI results.
-
-[No sources needed since this section summarizes without analyzing specific files]
+The AI Services API offers a robust, multi-provider framework for language learning tasks with **graceful handling of optional provider configurations**. It standardizes prompt engineering, response parsing, and caching while providing resilient fallback logic across providers. The design emphasizes predictable behavior, clear error signaling, efficient reuse of AI results, and **service continuity even when some providers are unavailable**.
 
 ## Appendices
 
-### Provider Selection Logic
-The fallback chain attempts providers in this order:
-1. Ollama
-2. MLX
-3. Gemini
-4. DeepSeek
-5. Groq
+### Provider Selection Logic with Optional Configuration
+The fallback chain attempts providers in this order, **automatically skipping any provider without proper configuration**:
+1. Ollama (skipped if `ollama_base_url` not set)
+2. MLX (skipped if `mlx_base_url` or `mlx_model` not set)
+3. Gemini (skipped if `gemini_api_key` not set)
+4. DeepSeek (skipped if `deepseek_api_key` not set)
+5. Groq (skipped if `groq_api_key` not set)
 
-Each provider function checks configuration availability and returns None on failure, enabling seamless fallback.
+Each provider function checks configuration availability first and returns None on missing configuration, enabling seamless fallback without errors.
 
 ```mermaid
 flowchart TD
-Start(["Start"]) --> Ollama["Call Ollama"]
-Ollama --> OllamaOK{"Response?"}
+Start(["Start"]) --> CheckOllama["Check Ollama Config"]
+CheckOllama --> OllamaConfig{"Configured?"}
+OllamaConfig --> |No| MLXCheck["Check MLX Config"]
+OllamaConfig --> |Yes| OllamaCall["Call Ollama"]
+OllamaCall --> OllamaOK{"Response?"}
 OllamaOK --> |Yes| ReturnOllama["Return Ollama result"]
-OllamaOK --> |No| MLX["Call MLX"]
-MLX --> MLXOK{"Response?"}
+OllamaOK --> |No| MLXCheck
+MLXCheck --> MLXConfig{"Configured?"}
+MLXConfig --> |No| GeminiCheck["Check Gemini Config"]
+MLXConfig --> |Yes| MLXCall["Call MLX"]
+MLXCall --> MLXOK{"Response?"}
 MLXOK --> |Yes| ReturnMLX["Return MLX result"]
-MLXOK --> |No| Gemini["Call Gemini"]
-Gemini --> GeminiOK{"Response?"}
+MLXOK --> |No| GeminiCheck
+GeminiCheck --> GeminiConfig{"Configured?"}
+GeminiConfig --> |No| DeepSeekCheck["Check DeepSeek Config"]
+GeminiConfig --> |Yes| GeminiCall["Call Gemini"]
+GeminiCall --> GeminiOK{"Response?"}
 GeminiOK --> |Yes| ReturnGemini["Return Gemini result"]
-GeminiOK --> |No| DeepSeek["Call DeepSeek"]
-DeepSeek --> DeepSeekOK{"Response?"}
+GeminiOK --> |No| DeepSeekCheck
+DeepSeekCheck --> DeepSeekConfig{"Configured?"}
+DeepSeekConfig --> |No| GroqCheck["Check Groq Config"]
+DeepSeekConfig --> |Yes| DeepSeekCall["Call DeepSeek"]
+DeepSeekCall --> DeepSeekOK{"Response?"}
 DeepSeekOK --> |Yes| ReturnDeepSeek["Return DeepSeek result"]
-DeepSeekOK --> |No| Groq["Call Groq"]
-Groq --> GroqOK{"Response?"}
+DeepSeekOK --> |No| GroqCheck
+GroqCheck --> GroqConfig{"Configured?"}
+GroqConfig --> |No| Fail["Return None"]
+GroqConfig --> |Yes| GroqCall["Call Groq"]
+GroqCall --> GroqOK{"Response?"}
 GroqOK --> |Yes| ReturnGroq["Return Groq result"]
-GroqOK --> |No| Fail["Return None"]
+GroqOK --> |No| Fail
 ```
 
 **Diagram sources**
 - [ai.py:228-375](file://platform/server/routers/ai.py#L228-L375)
 
-### Configuration Options
-Provider and runtime settings are loaded from environment variables via a Pydantic settings class.
+### Configuration Options with Optional Settings
+Provider and runtime settings are loaded from environment variables via a Pydantic settings class. **Most provider settings are optional** to support graceful degradation.
 
-- `ollama_base_url`: Base URL for local Ollama instance.
-- `ollama_model`: Model name used by Ollama.
-- `gemini_api_key`: API key for Google Gemini.
-- `deepseek_api_key`: API key for DeepSeek.
-- `groq_api_key`: API key for Groq (also used for Whisper transcription).
-- `mlx_base_url`: Base URL for MLX-compatible server.
-- `mlx_model`: Model name used by MLX server.
+- `ollama_base_url`: Base URL for local Ollama instance (required for Ollama)
+- `ollama_model`: Model name used by Ollama (required for Ollama)
+- `gemini_api_key`: API key for Google Gemini (optional)
+- `deepseek_api_key`: API key for DeepSeek (optional)
+- `groq_api_key`: API key for Groq (also used for Whisper transcription) (optional)
+- `mlx_base_url`: Base URL for MLX-compatible server (optional)
+- `mlx_model`: Model name used by MLX server (optional)
 
 **Section sources**
 - [config.py:6-23](file://platform/server/config.py#L6-L23)

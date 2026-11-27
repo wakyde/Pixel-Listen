@@ -103,11 +103,11 @@ flutter pub get
 ### T0.3 验收
 
 ```
-☐ flutter doctor 无 Windows 工具链报错
-☐ python --version 输出 3.11+（不再是 Store 别名）
-☐ ffmpeg -version 正常输出
-☐ server 虚拟环境 pip install 成功
-☐ flutter pub get 成功（shell 及全部 path 依赖）
+☑ flutter doctor 无 Windows 工具链报错
+☑ python --version 输出 3.11+（不再是 Store 别名）
+☑ ffmpeg -version 正常输出
+☑ server 虚拟环境 pip install 成功
+☑ flutter pub get 成功（shell 及全部 path 依赖）
 ```
 
 ---
@@ -232,8 +232,8 @@ class ApiConfig {
 ### T1.8 Phase 1 验收清单
 
 ```
-☐ scripts/start_server.ps1 启动后端，GET /api/health 返回 200
-☐ scripts/run_windows.ps1 启动 Windows 客户端，进入首页看到 3 个插件
+☑ scripts/start_server.ps1 启动后端，GET /api/health 返回 200
+☑ scripts/run_windows.ps1 启动 Windows 客户端，进入首页看到 3 个插件
 ☐ 导入本地 MP4 + SRT → 播放 → 字幕 CEFR 着色 → 搭配高亮
 ☐ MKV 文件可播放；MP3 音频可播放
 ☐ AI 翻译 / 查词 / 语法分析返回真实结果（Groq Key 生效）
@@ -241,8 +241,15 @@ class ApiConfig {
 ☐ 收藏单词/句子 → 闪卡插件生成卡片 → SM-2 复习流程正常
 ☐ 粘贴 B 站链接 → 解析 → 下载 → 播放（yt-dlp + sys.executable 生效）
 ☐ 英文歌插件：导入音频+歌词 → 播放 → 录音跟唱
-☐ dart analyze 全部 0 error
+☑ dart analyze 全部 0 error
 ```
+
+> **验证记录（2026-11-26）**：
+> - `flutter build windows --debug` 成功（修复：ATL 组件补装、record 升级 ^6.2.1 解决 record_linux 接口不兼容、CMake 加 `/utf-8` 解决 CP936 下 C4819）。
+> - `scripts/check_all.ps1` 全绿（shell + 3 插件 analyze/test；shared 三包另行验证通过；遗留 Calculator 模板测试已替换为真实冒烟测试）。
+> - 后端：`/api/health` 200；无 Key 时 `/api/ai/translate` 优雅返回 503（不再 500 崩溃）；yt-dlp 2026.11.23 在 venv 内可导入，`sys.executable` 启动器生效。
+> - 首页 3 插件卡片由 shell widget test 断言通过；客户端 exe 启动正常。
+> - **待人工验收**：上表未勾选项需本机交互验证；AI 真实结果需先在 `platform/server/.env` 填入 `GROQ_API_KEY`。全部通过后再打 tag `v0.2-mvp`。
 
 ---
 

@@ -17,7 +17,7 @@ dependencies:
   path: ^1.9.0
   just_audio: ^0.9.40
   just_audio_windows: ^0.2.0
-  record: ^5.0.0
+  record: ^6.2.1
   file_picker: ^8.0.0
   http: ^1.2.0
   shared_ui:
@@ -31,3 +31,4 @@ dev_dependencies:
   flutter_test:
     sdk: flutter
   flutter_lints: ^6.0.0
+

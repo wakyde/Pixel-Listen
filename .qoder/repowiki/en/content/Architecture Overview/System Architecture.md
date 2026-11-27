@@ -10,14 +10,26 @@
 - [platform/plugins/english_listening/pubspec.yaml](file://platform/plugins/english_listening/pubspec.yaml)
 - [platform/plugins/english_listening/lib/plugin.dart](file://platform/plugins/english_listening/lib/plugin.dart)
 - [platform/plugins/english_listening/lib/screens/import_screen.dart](file://platform/plugins/english_listening/lib/screens/import_screen.dart)
+- [platform/plugins/english_listening/lib/services/media_player_adapter.dart](file://platform/plugins/english_listening/lib/services/media_player_adapter.dart)
 - [platform/shared/shared_db/lib/database.dart](file://platform/shared/shared_db/lib/database.dart)
 - [platform/shared/shared_auth/lib/auth_service.dart](file://platform/shared/shared_auth/lib/auth_service.dart)
 - [platform/server/main.py](file://platform/server/main.py)
+- [platform/server/config.py](file://platform/server/config.py)
 - [platform/server/routers/auth.py](file://platform/server/routers/auth.py)
 - [platform/server/routers/ai.py](file://platform/server/routers/ai.py)
 - [platform/server/routers/songs.py](file://platform/server/routers/songs.py)
 - [platform/server/database.py](file://platform/server/database.py)
+- [platform/shell/windows/runner/main.cpp](file://platform/shell/windows/runner/main.cpp)
+- [platform/shell/windows/runner/flutter_window.cpp](file://platform/shell/windows/runner/flutter_window.cpp)
 </cite>
+
+## Update Summary
+**Changes Made**
+- Added Windows platform adaptation section with native runner implementation details
+- Updated media player abstraction layer documentation with MediaController adapter
+- Enhanced configuration management section with centralized Settings class
+- Updated architecture diagrams to reflect new infrastructure components
+- Added media player abstraction layer as a core architectural component
 
 ## Table of Contents
 1. [Introduction](#introduction)
@@ -39,6 +51,8 @@ Pixel Listen is a cross-platform language listening practice application with a 
 
 The app supports media import, subtitle management, playback controls, favorites, typing practice, shadowing, Anki export, and AI-powered features such as transcription, translation, collocation detection, example generation, word lookup, dictation analysis, and tutoring chat.
 
+**Updated** Added Windows platform support with native runner implementation and enhanced media player abstraction layer for cross-platform compatibility.
+
 **Section sources**
 - [README.md:1-39](file://README.md#L1-L39)
 
@@ -55,9 +69,11 @@ subgraph "Flutter Shell"
 SHELL_MAIN["shell/lib/main.dart"]
 SHELL_APP["shell/lib/app.dart"]
 SHELL_REGISTRY["shell/lib/registry.dart"]
+WINDOWS_RUNNER["windows/runner/main.cpp"]
 end
 subgraph "Plugins"
 ENGLISH_LISTENING_PLUGIN["plugins/english_listening/lib/plugin.dart"]
+MEDIA_ADAPTER["plugins/english_listening/lib/services/media_player_adapter.dart"]
 ENGLISH_IMPORT_SCREEN["plugins/english_listening/lib/screens/import_screen.dart"]
 end
 subgraph "Shared Libraries"
@@ -66,6 +82,7 @@ SHARED_DB["shared/shared_db/lib/database.dart"]
 end
 subgraph "Backend"
 SERVER_MAIN["server/main.py"]
+CONFIG["server/config.py"]
 AUTH_ROUTER["server/routers/auth.py"]
 AI_ROUTER["server/routers/ai.py"]
 SONGS_ROUTER["server/routers/songs.py"]
@@ -73,12 +90,15 @@ SERVER_DB["server/database.py"]
 end
 SHELL_MAIN --> SHELL_APP
 SHELL_APP --> SHELL_REGISTRY
+WINDOWS_RUNNER --> SHELL_MAIN
 SHELL_REGISTRY --> ENGLISH_LISTENING_PLUGIN
+ENGLISH_LISTENING_PLUGIN --> MEDIA_ADAPTER
 ENGLISH_LISTENING_PLUGIN --> ENGLISH_IMPORT_SCREEN
 ENGLISH_IMPORT_SCREEN --> SHARED_AUTH
 ENGLISH_IMPORT_SCREEN --> SHARED_DB
 SHARED_AUTH --> SERVER_MAIN
 SHARED_DB --> SERVER_MAIN
+SERVER_MAIN --> CONFIG
 SERVER_MAIN --> AUTH_ROUTER
 SERVER_MAIN --> AI_ROUTER
 SERVER_MAIN --> SONGS_ROUTER
@@ -91,11 +111,14 @@ SONGS_ROUTER --> SERVER_DB
 - [platform/shell/lib/main.dart:8-19](file://platform/shell/lib/main.dart#L8-L19)
 - [platform/shell/lib/app.dart:20-108](file://platform/shell/lib/app.dart#L20-L108)
 - [platform/shell/lib/registry.dart:6-10](file://platform/shell/lib/registry.dart#L6-L10)
+- [platform/shell/windows/runner/main.cpp:8-44](file://platform/shell/windows/runner/main.cpp#L8-L44)
 - [platform/plugins/english_listening/lib/plugin.dart:5-26](file://platform/plugins/english_listening/lib/plugin.dart#L5-L26)
+- [platform/plugins/english_listening/lib/services/media_player_adapter.dart:28-138](file://platform/plugins/english_listening/lib/services/media_player_adapter.dart#L28-L138)
 - [platform/plugins/english_listening/lib/screens/import_screen.dart:69-98](file://platform/plugins/english_listening/lib/screens/import_screen.dart#L69-L98)
 - [platform/shared/shared_auth/lib/auth_service.dart:29-66](file://platform/shared/shared_auth/lib/auth_service.dart#L29-L66)
 - [platform/shared/shared_db/lib/database.dart:163-223](file://platform/shared/shared_db/lib/database.dart#L163-L223)
 - [platform/server/main.py:10-37](file://platform/server/main.py#L10-L37)
+- [platform/server/config.py:6-23](file://platform/server/config.py#L6-L23)
 - [platform/server/routers/auth.py:14-157](file://platform/server/routers/auth.py#L14-L157)
 - [platform/server/routers/ai.py:20-655](file://platform/server/routers/ai.py#L20-L655)
 - [platform/server/routers/songs.py:14-141](file://platform/server/routers/songs.py#L14-L141)
@@ -107,12 +130,15 @@ SONGS_ROUTER --> SERVER_DB
 
 ## Core Components
 - Flutter Shell: Bootstraps providers, initializes auth and DB, configures routing, and hosts plugins.
+- Windows Platform Adapter: Native Windows runner with COM initialization, console attachment, and Flutter window management.
 - Plugins: Feature modules exposing routes and UI; English Listening includes import, player, favorites, typing, and settings.
+- Media Player Abstraction Layer: Cross-platform media controller adapter using media_kit for consistent playback API.
 - Shared Libraries:
   - shared_auth: HTTP client setup, token storage, login/register/refresh flows.
   - shared_db: Drift ORM schema and migrations for local SQLite.
 - Backend:
   - FastAPI app with CORS, lifespan initialization, and router registration.
+  - Centralized configuration management using Pydantic Settings.
   - Auth router: register/login/refresh/me endpoints using JWT and bcrypt.
   - AI router: translation, collocation detection, cloze generation, examples, word lookup, tutor chat, mistake analysis, transcription, and caching.
   - Songs router: search, lyrics, audio streaming, and integration with external music platforms.
@@ -123,15 +149,21 @@ Key technology stack:
 - Riverpod for reactive state management.
 - Drift ORM for SQLite operations.
 - Python/FastAPI for REST API services.
+- Pydantic Settings for centralized configuration management.
 - External AI integrations: Whisper transcription via Groq; translation and analysis via Ollama, Gemini, DeepSeek, MLX, and Groq chat models.
+
+**Updated** Added Windows platform adapter and media player abstraction layer as core architectural components.
 
 **Section sources**
 - [platform/shell/lib/main.dart:8-19](file://platform/shell/lib/main.dart#L8-L19)
 - [platform/shell/lib/app.dart:20-108](file://platform/shell/lib/app.dart#L20-L108)
+- [platform/shell/windows/runner/main.cpp:8-44](file://platform/shell/windows/runner/main.cpp#L8-L44)
 - [platform/plugins/english_listening/lib/plugin.dart:5-26](file://platform/plugins/english_listening/lib/plugin.dart#L5-L26)
+- [platform/plugins/english_listening/lib/services/media_player_adapter.dart:28-138](file://platform/plugins/english_listening/lib/services/media_player_adapter.dart#L28-L138)
 - [platform/shared/shared_auth/lib/auth_service.dart:29-168](file://platform/shared/shared_auth/lib/auth_service.dart#L29-L168)
 - [platform/shared/shared_db/lib/database.dart:163-223](file://platform/shared/shared_db/lib/database.dart#L163-L223)
 - [platform/server/main.py:10-42](file://platform/server/main.py#L10-L42)
+- [platform/server/config.py:6-23](file://platform/server/config.py#L6-L23)
 - [platform/server/routers/auth.py:14-157](file://platform/server/routers/auth.py#L14-L157)
 - [platform/server/routers/ai.py:20-800](file://platform/server/routers/ai.py#L20-L800)
 - [platform/server/routers/songs.py:14-498](file://platform/server/routers/songs.py#L14-L498)
@@ -140,6 +172,7 @@ Key technology stack:
 ## Architecture Overview
 The system follows a client-server architecture with a plugin-based frontend:
 - The Flutter shell initializes shared services and registers plugin routes.
+- Windows platform provides native runner with COM initialization and console management.
 - Plugins use shared_auth to call backend APIs and shared_db for local persistence.
 - The backend exposes REST endpoints grouped by feature (auth, ai, songs, etc.).
 - AI services are integrated through HTTP clients with fallback strategies and caching.
@@ -147,18 +180,25 @@ The system follows a client-server architecture with a plugin-based frontend:
 ```mermaid
 graph TB
 Client["Flutter Shell + Plugins"]
+WindowsRunner["Windows Native Runner<br/>COM Init + Console Mgmt"]
 Auth["Auth Service (Dio)"]
 LocalDB["Drift SQLite (shared_db)"]
+MediaAdapter["Media Player Abstraction<br/>media_kit adapter"]
 Backend["FastAPI App"]
+Config["Centralized Settings<br/>Pydantic BaseSettings"]
 AuthRouter["Auth Router"]
 AIRouter["AI Router"]
 SongsRouter["Songs Router"]
 ServerDB["SQLAlchemy Models"]
 ExternalAI["External AI Services<br/>Groq Whisper / Ollama / Gemini / DeepSeek / MLX"]
 MusicServices["Music Platforms<br/>iTunes / QQ Music / YouTube / Lyrics.ovh / Netease"]
+Client --> WindowsRunner
 Client --> Auth
 Client --> LocalDB
+Client --> MediaAdapter
 Auth --> Backend
+MediaAdapter --> Client
+Backend --> Config
 Backend --> AuthRouter
 Backend --> AIRouter
 Backend --> SongsRouter
@@ -170,9 +210,12 @@ SongsRouter --> MusicServices
 
 **Diagram sources**
 - [platform/shell/lib/main.dart:8-19](file://platform/shell/lib/main.dart#L8-L19)
+- [platform/shell/windows/runner/main.cpp:8-44](file://platform/shell/windows/runner/main.cpp#L8-L44)
+- [platform/plugins/english_listening/lib/services/media_player_adapter.dart:28-138](file://platform/plugins/english_listening/lib/services/media_player_adapter.dart#L28-L138)
 - [platform/shared/shared_auth/lib/auth_service.dart:29-66](file://platform/shared/shared_auth/lib/auth_service.dart#L29-L66)
 - [platform/shared/shared_db/lib/database.dart:163-223](file://platform/shared/shared_db/lib/database.dart#L163-L223)
 - [platform/server/main.py:10-37](file://platform/server/main.py#L10-L37)
+- [platform/server/config.py:6-23](file://platform/server/config.py#L6-L23)
 - [platform/server/routers/auth.py:14-157](file://platform/server/routers/auth.py#L14-L157)
 - [platform/server/routers/ai.py:20-800](file://platform/server/routers/ai.py#L20-L800)
 - [platform/server/routers/songs.py:14-498](file://platform/server/routers/songs.py#L14-L498)
@@ -180,18 +223,22 @@ SongsRouter --> MusicServices
 
 ## Detailed Component Analysis
 
-### Flutter Shell and Plugin Registry
+### Flutter Shell, Windows Platform, and Plugin Registry
 - The shell bootstraps providers, initializes AuthService and AppDatabase, then runs the root app with GoRouter.
+- Windows runner handles COM initialization, console attachment, and Flutter window lifecycle management.
 - The registry lists all plugins; each plugin declares id, name, description, icon, routePath, pageBuilder, and sortOrder.
 - Routes include home, login, import, player, settings, typing, favorites, anki-import, and dynamic plugin routes.
 
 ```mermaid
 sequenceDiagram
 participant Main as "main.dart"
+participant WindowsRunner as "Windows Runner"
 participant App as "app.dart"
 participant Registry as "registry.dart"
 participant Plugin as "EnglishListeningPlugin"
 participant Screen as "ImportScreen"
+WindowsRunner->>WindowsRunner : Initialize COM & Console
+WindowsRunner->>Main : Launch Flutter Engine
 Main->>Main : Initialize AuthService and AppDatabase
 Main->>App : Run ProviderScope(ShellApp)
 App->>Registry : Read pluginRegistry
@@ -203,15 +250,58 @@ App->>Screen : Render ImportScreen
 
 **Diagram sources**
 - [platform/shell/lib/main.dart:8-19](file://platform/shell/lib/main.dart#L8-L19)
+- [platform/shell/windows/runner/main.cpp:8-44](file://platform/shell/windows/runner/main.cpp#L8-L44)
 - [platform/shell/lib/app.dart:20-108](file://platform/shell/lib/app.dart#L20-L108)
 - [platform/shell/lib/registry.dart:6-10](file://platform/shell/lib/registry.dart#L6-L10)
 - [platform/plugins/english_listening/lib/plugin.dart:5-26](file://platform/plugins/english_listening/lib/plugin.dart#L5-L26)
 
 **Section sources**
 - [platform/shell/lib/main.dart:8-19](file://platform/shell/lib/main.dart#L8-L19)
+- [platform/shell/windows/runner/main.cpp:8-44](file://platform/shell/windows/runner/main.cpp#L8-L44)
 - [platform/shell/lib/app.dart:20-108](file://platform/shell/lib/app.dart#L20-L108)
 - [platform/shell/lib/registry.dart:6-10](file://platform/shell/lib/registry.dart#L6-L10)
 - [platform/plugins/english_listening/lib/plugin.dart:5-26](file://platform/plugins/english_listening/lib/plugin.dart#L5-L26)
+
+### Media Player Abstraction Layer
+- The MediaController provides a unified interface for media playback across platforms using media_kit.
+- Supports both file-based and network URL sources with consistent API surface.
+- Exposes playback state through MediaControllerValue with position, duration, and aspect ratio tracking.
+- Integrates with video rendering through VideoController for visual content display.
+
+```mermaid
+classDiagram
+class MediaController {
++initialize() Future~void~
++play() Future~void~
++pause() Future~void~
++seekTo(Duration) Future~void~
++setPlaybackSpeed(double) Future~void~
++value MediaControllerValue
++videoController VideoController
+}
+class MediaControllerValue {
++bool isInitialized
++bool isPlaying
++Duration position
++Duration duration
++double aspectRatio
+}
+class Player {
++open(Media)
++play()
++pause()
++seek(Duration)
++setRate(double)
+}
+MediaController --> Player : uses
+MediaController --> MediaControllerValue : exposes
+```
+
+**Diagram sources**
+- [platform/plugins/english_listening/lib/services/media_player_adapter.dart:28-138](file://platform/plugins/english_listening/lib/services/media_player_adapter.dart#L28-L138)
+
+**Section sources**
+- [platform/plugins/english_listening/lib/services/media_player_adapter.dart:28-138](file://platform/plugins/english_listening/lib/services/media_player_adapter.dart#L28-L138)
 
 ### Media Import Flow (English Listening Plugin)
 - Users pick media files or parse URLs.
@@ -269,6 +359,44 @@ Backend-->>Client : UserResponse
 - [platform/shared/shared_auth/lib/auth_service.dart:29-168](file://platform/shared/shared_auth/lib/auth_service.dart#L29-L168)
 - [platform/server/routers/auth.py:14-157](file://platform/server/routers/auth.py#L14-L157)
 - [platform/server/database.py:22-31](file://platform/server/database.py#L22-L31)
+
+### Centralized Configuration Management
+- The backend uses Pydantic Settings for centralized configuration management with environment variable support.
+- Configuration includes database connections, AI service endpoints, API keys, and security settings.
+- Settings are loaded from .env files with UTF-8 encoding support.
+
+```mermaid
+graph TB
+ConfigFile[".env File"]
+Settings["Pydantic Settings Class"]
+SecretKey["secret_key"]
+Algorithm["algorithm"]
+TokenExpiry["access_token_expire_hours"]
+RefreshExpiry["refresh_token_expire_days"]
+DatabaseURL["database_url"]
+OllamaConfig["ollama_base_url/model"]
+GeminiKey["gemini_api_key"]
+DeepSeekKey["deepseek_api_key"]
+GroqKey["groq_api_key"]
+MLXConfig["mlx_base_url/model"]
+ConfigFile --> Settings
+Settings --> SecretKey
+Settings --> Algorithm
+Settings --> TokenExpiry
+Settings --> RefreshExpiry
+Settings --> DatabaseURL
+Settings --> OllamaConfig
+Settings --> GeminiKey
+Settings --> DeepSeekKey
+Settings --> GroqKey
+Settings --> MLXConfig
+```
+
+**Diagram sources**
+- [platform/server/config.py:6-23](file://platform/server/config.py#L6-L23)
+
+**Section sources**
+- [platform/server/config.py:6-23](file://platform/server/config.py#L6-L23)
 
 ### AI Processing Pipeline
 - The AI router exposes endpoints for translation, collocation detection, cloze generation, examples, word lookup, tutor chat, mistake analysis, and transcription.
@@ -489,7 +617,9 @@ EnglishListening --> SharedAuth
 EnglishListening --> SharedDB
 EnglishListening --> Drift["drift"]
 EnglishListening --> Riverpod["flutter_riverpod"]
-Backend["FastAPI main.py"] --> AuthRouter["routers/auth.py"]
+EnglishListening --> MediaKit["media_kit"]
+Backend["FastAPI main.py"] --> Config["config.py"]
+Backend --> AuthRouter["routers/auth.py"]
 Backend --> AIRouter["routers/ai.py"]
 Backend --> SongsRouter["routers/songs.py"]
 AIRouter --> ExternalAI["External AI Providers"]
@@ -499,6 +629,7 @@ AIRouter --> ExternalAI["External AI Providers"]
 - [platform/shell/pubspec.yaml:9-27](file://platform/shell/pubspec.yaml#L9-L27)
 - [platform/plugins/english_listening/pubspec.yaml:10-26](file://platform/plugins/english_listening/pubspec.yaml#L10-L26)
 - [platform/server/main.py:10-37](file://platform/server/main.py#L10-L37)
+- [platform/server/config.py:6-23](file://platform/server/config.py#L6-L23)
 - [platform/server/routers/ai.py:20-800](file://platform/server/routers/ai.py#L20-L800)
 
 **Section sources**
@@ -512,6 +643,9 @@ AIRouter --> ExternalAI["External AI Providers"]
 - Stream audio where possible to minimize memory usage.
 - Leverage server-side caching for transcription outputs and song downloads.
 - Avoid unnecessary network calls by checking local cache before remote requests.
+- Utilize media_kit for efficient cross-platform media playback with proper resource cleanup.
+
+**Updated** Added media_kit performance considerations for efficient cross-platform media playback.
 
 [No sources needed since this section provides general guidance]
 
@@ -520,14 +654,22 @@ AIRouter --> ExternalAI["External AI Providers"]
 - For transcription failures, ensure ffmpeg is installed and accessible.
 - When authentication fails, check token persistence and refresh flow.
 - For media import issues, confirm file paths and blob resolution logic.
+- For Windows-specific issues, verify COM initialization and console attachment.
+- For media playback problems, check media_kit installation and platform-specific dependencies.
+
+**Updated** Added Windows platform and media player troubleshooting guidance.
 
 **Section sources**
 - [platform/server/routers/ai.py:183-197](file://platform/server/routers/ai.py#L183-L197)
 - [platform/server/routers/ai.py:615-655](file://platform/server/routers/ai.py#L615-L655)
 - [platform/shared/shared_auth/lib/auth_service.dart:111-140](file://platform/shared/shared_auth/lib/auth_service.dart#L111-L140)
 - [platform/plugins/english_listening/lib/screens/import_screen.dart:139-149](file://platform/plugins/english_listening/lib/screens/import_screen.dart#L139-L149)
+- [platform/shell/windows/runner/main.cpp:12-18](file://platform/shell/windows/runner/main.cpp#L12-L18)
+- [platform/plugins/english_listening/lib/services/media_player_adapter.dart:85-87](file://platform/plugins/english_listening/lib/services/media_player_adapter.dart#L85-L87)
 
 ## Conclusion
-Pixel Listen’s architecture combines a modular Flutter shell with feature plugins, shared Dart libraries for auth and persistence, and a robust FastAPI backend integrating multiple AI services. The design emphasizes reusability, scalability, and performance through caching, streaming, and local-first data management. This documentation outlines component boundaries, integration points, and data pathways to guide development and deployment.
+Pixel Listen's architecture combines a modular Flutter shell with feature plugins, shared Dart libraries for auth and persistence, and a robust FastAPI backend integrating multiple AI services. The design emphasizes reusability, scalability, and performance through caching, streaming, and local-first data management. Recent enhancements include Windows platform adaptation with native runner support, a media player abstraction layer for cross-platform compatibility, and centralized configuration management using Pydantic Settings. This documentation outlines component boundaries, integration points, and data pathways to guide development and deployment.
+
+**Updated** Added coverage of recent infrastructure enhancements including Windows platform support, media player abstraction, and centralized configuration management.
 
 [No sources needed since this section summarizes without analyzing specific files]

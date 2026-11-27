@@ -7,7 +7,20 @@
 - [database.py](file://platform/server/database.py)
 - [video.py](file://platform/server/routers/video.py)
 - [songs.py](file://platform/server/routers/songs.py)
+- [media_player_adapter.dart](file://platform/plugins/english_listening/lib/services/media_player_adapter.dart)
+- [video_area.dart](file://platform/plugins/english_listening/lib/widgets/player/video_area.dart)
+- [player_initializer.dart](file://platform/plugins/english_listening/lib/screens/player/player_initializer.dart)
+- [pubspec.yaml](file://platform/plugins/english_listening/pubspec.yaml)
+- [standalone.dart](file://platform/plugins/english_listening/lib/standalone.dart)
 </cite>
+
+## Update Summary
+**Changes Made**
+- Updated media player infrastructure to use MediaKit instead of video_player for cross-platform compatibility
+- Added new MediaController adapter layer that abstracts media_kit functionality
+- Updated video rendering components to use media_kit_video
+- Enhanced Windows platform support with proper MediaKit initialization
+- Maintained backward compatibility through adapter pattern design
 
 ## Table of Contents
 1. [Introduction](#introduction)
@@ -15,14 +28,16 @@
 3. [Core Components](#core-components)
 4. [Architecture Overview](#architecture-overview)
 5. [Detailed Component Analysis](#detailed-component-analysis)
-6. [Dependency Analysis](#dependency-analysis)
-7. [Performance Considerations](#performance-considerations)
-8. [Troubleshooting Guide](#troubleshooting-guide)
-9. [Conclusion](#conclusion)
+6. [Media Player Adapter System](#media-player-adapter-system)
+7. [Dependency Analysis](#dependency-analysis)
+8. [Performance Considerations](#performance-considerations)
+9. [Troubleshooting Guide](#troubleshooting-guide)
+10. [Conclusion](#conclusion)
 
 ## Introduction
-This document explains the media processing pipeline in Pixel Listen, focusing on how raw media files are imported, validated, stored, and transformed into structured learning content with synchronized subtitles. It covers:
+This document explains the media processing pipeline in Pixel Listen, focusing on how raw media files are imported, validated, stored, and transformed into structured learning content with synchronized subtitles. The system now features an enhanced media player adapter system using MediaKit for cross-platform compatibility, replacing the previous video_player dependency for better Windows support. It covers:
 - Multi-format support for video/audio files via yt-dlp and ffmpeg
+- Enhanced media player abstraction with MediaKit integration
 - Metadata extraction and thumbnail discovery
 - Subtitle extraction and format handling (SRT, VTT, ASS)
 - Server-side endpoints for parsing, downloading, streaming, and progress tracking
@@ -30,11 +45,11 @@ This document explains the media processing pipeline in Pixel Listen, focusing o
 - Data transformation from raw media to synchronized learning assets
 
 ## Project Structure
-The server is a FastAPI application that registers routers for different features. The media processing pipeline primarily lives under the video router and leverages external tools (yt-dlp, ffmpeg) for acquisition and conversion. Configuration and database models provide runtime settings and persistence structures.
+The server is a FastAPI application that registers routers for different features. The media processing pipeline primarily lives under the video router and leverages external tools (yt-dlp, ffmpeg) for acquisition and conversion. Configuration and database models provide runtime settings and persistence structures. The Flutter client now uses MediaKit for cross-platform media playback.
 
 ```mermaid
 graph TB
-Client["Client App"] --> API["FastAPI App<br/>main.py"]
+Client["Client App<br/>MediaKit-based"] --> API["FastAPI App<br/>main.py"]
 API --> RouterVideo["/api/video<br/>routers/video.py"]
 API --> RouterSongs["/api/songs<br/>routers/songs.py"]
 RouterVideo --> Tools["External Tools<br/>yt-dlp / ffmpeg"]
@@ -43,6 +58,8 @@ RouterVideo --> FS["Filesystem<br/>media/<file_id>/..."]
 RouterSongs --> Cache["Cache<br/>media/songs_cache/"]
 API --> DB["Database Models<br/>database.py"]
 API --> CFG["Settings<br/>config.py"]
+Client --> MediaAdapter["Media Controller<br/>media_player_adapter.dart"]
+MediaAdapter --> MediaKit["MediaKit Engine"]
 ```
 
 **Diagram sources**
@@ -51,6 +68,7 @@ API --> CFG["Settings<br/>config.py"]
 - [songs.py:14-17](file://platform/server/routers/songs.py#L14-L17)
 - [database.py:10-11](file://platform/server/database.py#L10-L11)
 - [config.py:6-20](file://platform/server/config.py#L6-L20)
+- [media_player_adapter.dart:25-27](file://platform/plugins/english_listening/lib/services/media_player_adapter.dart#L25-L27)
 
 **Section sources**
 - [main.py:10-37](file://platform/server/main.py#L10-L37)
@@ -65,6 +83,7 @@ API --> CFG["Settings<br/>config.py"]
 - Songs Router: Searches music metadata, retrieves lyrics, streams audio, and caches results.
 - Database Models: Defines persistent entities including video sources and task tracking.
 - Settings: Centralized configuration loaded from environment variables.
+- **New**: Media Controller Adapter: Cross-platform media playback abstraction using MediaKit.
 
 Key responsibilities:
 - URL detection and validation
@@ -72,6 +91,7 @@ Key responsibilities:
 - File I/O and directory management
 - Streaming responses for media and subtitles
 - Progress tracking via in-memory task registry
+- **New**: Cross-platform media playback with MediaKit engine
 
 **Section sources**
 - [main.py:10-37](file://platform/server/main.py#L10-L37)
@@ -79,15 +99,17 @@ Key responsibilities:
 - [songs.py:14-498](file://platform/server/routers/songs.py#L14-L498)
 - [database.py:138-152](file://platform/server/database.py#L138-L152)
 - [config.py:6-20](file://platform/server/config.py#L6-L20)
+- [media_player_adapter.dart:25-138](file://platform/plugins/english_listening/lib/services/media_player_adapter.dart#L25-L138)
 
 ## Architecture Overview
-The pipeline integrates client requests with server-side processing and external tools to produce downloadable/streamable media and subtitle assets.
+The pipeline integrates client requests with server-side processing and external tools to produce downloadable/streamable media and subtitle assets. The client side now uses MediaKit for robust cross-platform media playback.
 
 ```mermaid
 sequenceDiagram
-participant C as "Client"
+participant C as "Client App"
 participant F as "FastAPI"
 participant V as "Video Router"
+participant M as "Media Controller"
 participant T as "yt-dlp / ffmpeg"
 participant FS as "Filesystem"
 C->>F : POST /api/video/parse
@@ -95,6 +117,9 @@ F->>V : parse_video(url)
 V->>T : --dump-json url
 T-->>V : metadata JSON
 V-->>C : {platform,title,thumbnail,duration,has_subtitles}
+C->>M : Initialize MediaController
+M->>M : MediaKit.ensureInitialized()
+M->>M : open(Media) + subscribe streams
 C->>F : POST /api/video/download
 F->>V : download_video(url)
 V->>FS : mkdir media/<file_id>
@@ -119,6 +144,8 @@ V-->>C : {name,content,extension}
 - [video.py:136-194](file://platform/server/routers/video.py#L136-L194)
 - [video.py:196-213](file://platform/server/routers/video.py#L196-L213)
 - [video.py:216-260](file://platform/server/routers/video.py#L216-L260)
+- [standalone.dart:9-11](file://platform/plugins/english_listening/lib/standalone.dart#L9-L11)
+- [media_player_adapter.dart:58-104](file://platform/plugins/english_listening/lib/services/media_player_adapter.dart#L58-L104)
 
 ## Detailed Component Analysis
 
@@ -330,6 +357,101 @@ VIDEO_SOURCE ||--o{ FLASHCARD : "references via media_file_id/media_time"
 - [database.py:33-45](file://platform/server/database.py#L33-L45)
 - [database.py:62-84](file://platform/server/database.py#L62-L84)
 
+## Media Player Adapter System
+
+**Updated** The media player system has been completely redesigned to use MediaKit instead of video_player, providing cross-platform compatibility and improved Windows support.
+
+### MediaController Adapter Layer
+The new MediaController class provides a unified interface that abstracts the underlying MediaKit implementation while maintaining compatibility with existing code patterns.
+
+```mermaid
+classDiagram
+class MediaController {
++String _source
++Player? _player
++VideoController? _videoController
++bool _isInitialized
++bool _isPlaying
++Duration _position
++Duration _duration
++initialize() Future~void~
++play() Future~void~
++pause() Future~void~
++seekTo(Duration) Future~void~
++setPlaybackSpeed(double) Future~void~
++dispose() void
++value MediaControllerValue
++videoController VideoController?
+}
+class MediaControllerValue {
++bool isInitialized
++bool isPlaying
++Duration position
++Duration duration
++double aspectRatio
+}
+MediaController --> MediaControllerValue : produces
+MediaController --> Player : wraps
+MediaController --> VideoController : manages
+```
+
+**Diagram sources**
+- [media_player_adapter.dart:8-23](file://platform/plugins/english_listening/lib/services/media_player_adapter.dart#L8-L23)
+- [media_player_adapter.dart:28-138](file://platform/plugins/english_listening/lib/services/media_player_adapter.dart#L28-L138)
+
+### Key Features of MediaKit Integration
+
+#### Cross-Platform Support
+- **Windows**: Full support through media_kit_libs_windows_video
+- **macOS/Linux**: Native libmpv backend support
+- **Android/iOS**: Mobile platform compatibility
+- **Web**: Graceful fallback behavior
+
+#### Enhanced Initialization Process
+The MediaController handles complex initialization sequences including:
+- MediaKit engine initialization
+- Player and VideoController setup
+- Stream subscription management
+- Error handling and resource cleanup
+
+#### Backward Compatibility
+The adapter maintains the same API surface as the previous video_player implementation:
+- `initialize()` method for setup
+- `play()` and `pause()` controls
+- `seekTo()` for time navigation
+- `setPlaybackSpeed()` for variable speed
+- `value` property for state access
+- `addListener()` for change notifications
+
+### Video Rendering Integration
+The video rendering system now uses media_kit_video's Video widget with the MediaController's VideoController.
+
+```mermaid
+flowchart TD
+App["Application"] --> PlayerInitializer["PlayerInitializer"]
+PlayerInitializer --> MediaController["MediaController"]
+MediaController --> VideoArea["VideoArea Widget"]
+VideoArea --> VideoWidget["media_kit_video.Video"]
+VideoWidget --> MediaKitEngine["MediaKit Engine"]
+```
+
+**Diagram sources**
+- [player_initializer.dart:159-169](file://platform/plugins/english_listening/lib/screens/player/player_initializer.dart#L159-L169)
+- [video_area.dart:56-72](file://platform/plugins/english_listening/lib/widgets/player/video_area.dart#L56-L72)
+
+### Platform-Specific Configuration
+The pubspec.yaml has been updated to include MediaKit dependencies:
+- `media_kit: ^1.1.0` - Core media framework
+- `media_kit_video: ^1.2.0` - Video rendering component  
+- `media_kit_libs_windows_video: ^1.0.0` - Windows-specific libraries
+
+**Section sources**
+- [media_player_adapter.dart:1-138](file://platform/plugins/english_listening/lib/services/media_player_adapter.dart#L1-L138)
+- [video_area.dart:1-74](file://platform/plugins/english_listening/lib/widgets/player/video_area.dart#L1-L74)
+- [player_initializer.dart:159-169](file://platform/plugins/english_listening/lib/screens/player/player_initializer.dart#L159-L169)
+- [pubspec.yaml:14-16](file://platform/plugins/english_listening/pubspec.yaml#L14-L16)
+- [standalone.dart:9-11](file://platform/plugins/english_listening/lib/standalone.dart#L9-L11)
+
 ## Dependency Analysis
 - FastAPI app wires routers and CORS middleware.
 - Video router depends on:
@@ -340,6 +462,10 @@ VIDEO_SOURCE ||--o{ FLASHCARD : "references via media_file_id/media_time"
   - HTTP clients: httpx for remote APIs (iTunes, QQ Music, lyrics services).
   - External processes: yt-dlp and ffmpeg for audio acquisition/conversion.
   - Filesystem: media/songs_cache for MP3 caching.
+- **New**: Client-side dependencies:
+  - MediaKit framework for cross-platform media playback
+  - media_kit_video for video rendering
+  - Platform-specific native libraries (Windows/macOS/Linux/Android/iOS)
 - Shared dependencies:
   - Database models for persistence.
   - Settings for runtime configuration.
@@ -356,6 +482,9 @@ S --> FF["ffmpeg"]
 S --> CACHE["media/songs_cache"]
 Main --> DB["database.py"]
 Main --> CFG["config.py"]
+Client["Flutter Client"] --> MK["MediaKit"]
+Client --> MKV["media_kit_video"]
+MK --> WinLibs["media_kit_libs_windows_video"]
 ```
 
 **Diagram sources**
@@ -366,6 +495,7 @@ Main --> CFG["config.py"]
 - [songs.py:482-498](file://platform/server/routers/songs.py#L482-L498)
 - [database.py:10-11](file://platform/server/database.py#L10-L11)
 - [config.py:6-20](file://platform/server/config.py#L6-L20)
+- [pubspec.yaml:14-16](file://platform/plugins/english_listening/pubspec.yaml#L14-L16)
 
 **Section sources**
 - [main.py:22-37](file://platform/server/main.py#L22-L37)
@@ -375,6 +505,7 @@ Main --> CFG["config.py"]
 - [songs.py:482-498](file://platform/server/routers/songs.py#L482-L498)
 - [database.py:10-11](file://platform/server/database.py#L10-L11)
 - [config.py:6-20](file://platform/server/config.py#L6-L20)
+- [pubspec.yaml:14-16](file://platform/plugins/english_listening/pubspec.yaml#L14-L16)
 
 ## Performance Considerations
 - Asynchronous Tasks: Long-running downloads use asyncio to avoid blocking request handlers.
@@ -382,8 +513,11 @@ Main --> CFG["config.py"]
 - Caching: MP3 files are cached locally to avoid repeated downloads and conversions.
 - Tool Timeouts: Subprocess calls enforce timeouts to prevent hanging operations.
 - Directory Organization: Per-file_id directories simplify cleanup and retrieval.
-
-[No sources needed since this section provides general guidance]
+- **New**: MediaKit Optimization:
+  - Efficient libmpv backend utilization
+  - Hardware acceleration support across platforms
+  - Memory-efficient stream processing
+  - Automatic resource cleanup and disposal
 
 ## Troubleshooting Guide
 Common issues and resolutions:
@@ -393,6 +527,11 @@ Common issues and resolutions:
 - No video file found: Confirm successful download and check directory contents.
 - Subtitle index out of range: Validate index against available subtitle files.
 - Audio not found: Fallback chain includes QQ Music, YouTube, and iTunes preview; ensure at least one provider is reachable.
+- **New**: MediaKit Issues:
+  - Windows build errors: Install required Visual Studio Build Tools
+  - MediaKit initialization failures: Verify platform-specific dependencies are properly installed
+  - Playback issues on specific formats: Check if format is supported by libmpv backend
+  - Resource leaks: Ensure MediaController.dispose() is called when controllers are no longer needed
 
 **Section sources**
 - [video.py:79-101](file://platform/server/routers/video.py#L79-L101)
@@ -400,8 +539,7 @@ Common issues and resolutions:
 - [video.py:216-260](file://platform/server/routers/video.py#L216-L260)
 - [songs.py:95-141](file://platform/server/routers/songs.py#L95-L141)
 - [songs.py:419-476](file://platform/server/routers/songs.py#L419-L476)
+- [media_player_adapter.dart:126-138](file://platform/plugins/english_listening/lib/services/media_player_adapter.dart#L126-L138)
 
 ## Conclusion
-Pixel Listen’s media processing pipeline integrates FastAPI with external tools to deliver a robust workflow for importing, validating, storing, and serving multimedia content. It supports multiple platforms and formats, extracts and normalizes subtitles, and provides reliable streaming and progress tracking. The design emphasizes asynchronous processing, caching, and clear separation of concerns across routers and shared infrastructure.
-
-[No sources needed since this section summarizes without analyzing specific files]
+Pixel Listen's media processing pipeline integrates FastAPI with external tools to deliver a robust workflow for importing, validating, storing, and serving multimedia content. The enhanced MediaKit-based media player system provides cross-platform compatibility, particularly improving Windows support while maintaining the same API surface for existing code. The system supports multiple platforms and formats, extracts and normalizes subtitles, and provides reliable streaming and progress tracking. The design emphasizes asynchronous processing, caching, clear separation of concerns across routers and shared infrastructure, and robust cross-platform media playback capabilities.

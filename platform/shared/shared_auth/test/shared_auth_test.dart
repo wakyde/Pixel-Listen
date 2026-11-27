@@ -3,10 +3,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_auth/shared_auth.dart';
 
 void main() {
-  test('adds one to input values', () {
-    final calculator = Calculator();
-    expect(calculator.addOne(2), 3);
-    expect(calculator.addOne(-7), -6);
-    expect(calculator.addOne(0), 1);
+  test('ApiConfig defaults to local backend', () {
+    expect(ApiConfig.defaultBaseUrl, 'http://localhost:8000');
+    expect(ApiConfig.currentBaseUrl, ApiConfig.defaultBaseUrl);
   });
 }

@@ -1,4 +1,4 @@
-# 一键校验：对 shell + 3 个插件依次执行 dart analyze + flutter test
+﻿# 一键校验：对 shell + 3 个插件依次执行 dart analyze + flutter test
 # 任一失败即退出非零
 $ErrorActionPreference = 'Stop'
 $root = Join-Path $PSScriptRoot '..\platform'
