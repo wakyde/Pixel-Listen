@@ -15,10 +15,7 @@ void main() {
     });
 
     test('collapses multiple spaces', () {
-      expect(
-        ScoringUtils.normalizeForCompare('Hello   world'),
-        'hello world',
-      );
+      expect(ScoringUtils.normalizeForCompare('Hello   world'), 'hello world');
     });
 
     test('trims leading and trailing spaces', () {
@@ -35,23 +32,56 @@ void main() {
 
   group('calcAccuracy', () {
     test('perfect match returns 100%', () {
-      final accuracy = ScoringUtils.calcAccuracy('Hello, world!', 'Hello, world!');
+      final accuracy = ScoringUtils.calcAccuracy(
+        'Hello, world!',
+        'Hello, world!',
+      );
       expect(accuracy, 100.0);
     });
 
-    test('partial match scores correctly', () {
+    test('word substitution scores one incorrect word', () {
       final accuracy = ScoringUtils.calcAccuracy('Hello, world!', 'Hello word');
-      expect(accuracy, closeTo(81.8, 0.5));
+      expect(accuracy, 50.0);
     });
 
     test('case insensitive', () {
-      final accuracy = ScoringUtils.calcAccuracy('Hello, World!', 'hello, world!');
+      final accuracy = ScoringUtils.calcAccuracy(
+        'Hello, World!',
+        'hello, world!',
+      );
       expect(accuracy, 100.0);
     });
 
     test('punctuation ignored', () {
-      final accuracy = ScoringUtils.calcAccuracy('Hello, world!', 'hello world');
+      final accuracy = ScoringUtils.calcAccuracy(
+        'Hello, world!',
+        'hello world',
+      );
       expect(accuracy, 100.0);
+    });
+
+    test('straight and curly apostrophes are equivalent', () {
+      final accuracy = ScoringUtils.calcAccuracy(
+        'I don’t know',
+        "i don't know",
+      );
+      expect(accuracy, 100.0);
+    });
+
+    test('an omitted word does not misalign later words', () {
+      final accuracy = ScoringUtils.calcAccuracy(
+        'I will meet you there',
+        'I meet you there',
+      );
+      expect(accuracy, 80.0);
+    });
+
+    test('extra words reduce accuracy', () {
+      final accuracy = ScoringUtils.calcAccuracy(
+        'I am here',
+        'I am still here',
+      );
+      expect(accuracy, closeTo(66.7, 0.1));
     });
 
     test('empty input returns 0%', () {
@@ -67,6 +97,52 @@ void main() {
     test('pure punctuation input returns 0%', () {
       final accuracy = ScoringUtils.calcAccuracy('Hello, world!', '...,!!!');
       expect(accuracy, 0.0);
+    });
+  });
+
+  group('buildWordDiff', () {
+    test('marks one omission without changing later word alignment', () {
+      final diffs = ScoringUtils.buildWordDiff(
+        'I will meet you there',
+        'I meet you there',
+      );
+
+      expect(diffs.length, 5);
+      expect(
+        diffs.where((diff) => diff.status == WordDiffStatus.omission),
+        hasLength(1),
+      );
+      expect(diffs[1].expected, 'will');
+      expect(diffs[1].status, WordDiffStatus.omission);
+      expect(
+        diffs.where((diff) => diff.status == WordDiffStatus.correct),
+        hasLength(4),
+      );
+    });
+
+    test('marks inserted words', () {
+      final diffs = ScoringUtils.buildWordDiff('I am here', 'I am still here');
+
+      final inserted = diffs.singleWhere(
+        (diff) => diff.status == WordDiffStatus.insertion,
+      );
+      expect(inserted.typed, 'still');
+    });
+
+    test('distinguishes substitutions from spelling differences', () {
+      final substitution = ScoringUtils.buildWordDiff(
+        'I have a cat',
+        'I have a dog',
+      ).singleWhere((diff) => diff.status == WordDiffStatus.substitution);
+      final spelling = ScoringUtils.buildWordDiff(
+        'Hello world',
+        'Hello word',
+      ).singleWhere((diff) => diff.status == WordDiffStatus.spelling);
+
+      expect(substitution.expected, 'cat');
+      expect(substitution.typed, 'dog');
+      expect(spelling.expected, 'world');
+      expect(spelling.typed, 'word');
     });
   });
 

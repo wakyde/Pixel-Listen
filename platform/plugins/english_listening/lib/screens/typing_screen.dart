@@ -7,25 +7,21 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:media_kit_video/media_kit_video.dart';
 import 'package:shared_ui/shared_ui.dart';
 
+import '../models/dictation_session.dart';
 import '../models/subtitle.dart';
 import '../providers/ai_service_provider.dart';
 import '../services/ai_service.dart';
 import '../services/cefr_detector.dart';
 import '../services/media_player_adapter.dart';
 import '../utils/scoring.dart';
-import '../widgets/typing/char_diff_view.dart';
+import '../widgets/typing/word_diff_view.dart';
 
 class TypingScreen extends ConsumerStatefulWidget {
   final List<SubtitleCue>? cues;
   final String? mediaPath;
   final String? mediaName;
 
-  const TypingScreen({
-    super.key,
-    this.cues,
-    this.mediaPath,
-    this.mediaName,
-  });
+  const TypingScreen({super.key, this.cues, this.mediaPath, this.mediaName});
 
   @override
   ConsumerState<TypingScreen> createState() => _TypingScreenState();
@@ -51,6 +47,7 @@ class _TypingScreenState extends ConsumerState<TypingScreen> {
   int _typingLeadMs = 200;
 
   final List<MistakeRecord> _mistakeHistory = [];
+  final DictationSessionTracker _sessionTracker = DictationSessionTracker();
   bool _isAnalyzing = false;
   MistakeAnalysis? _analysis;
   List<DictationSentence>? _adaptiveSentences;
@@ -127,7 +124,8 @@ class _TypingScreenState extends ConsumerState<TypingScreen> {
       _skipToFirstValidCue();
 
       if (widget.mediaPath != null) {
-        if (widget.mediaPath!.startsWith('blob:') || widget.mediaPath!.startsWith('http')) {
+        if (widget.mediaPath!.startsWith('blob:') ||
+            widget.mediaPath!.startsWith('http')) {
           _videoController = MediaController.networkUrl(
             Uri.parse(widget.mediaPath!),
           );
@@ -209,14 +207,20 @@ class _TypingScreenState extends ConsumerState<TypingScreen> {
     final typed = _inputController.text;
     final accuracy = ScoringUtils.calcAccuracy(cue.text, typed);
     final perfect = accuracy == 100.0;
-    final diffs = perfect ? null : ScoringUtils.buildCharDiff(cue.text, typed);
+    final diffs = perfect ? null : ScoringUtils.buildWordDiff(cue.text, typed);
+
+    _sessionTracker.record(
+      cueId: cue.id,
+      expected: cue.text,
+      typed: typed,
+      accuracy: accuracy,
+      isCorrect: perfect,
+    );
 
     if (!perfect) {
-      _mistakeHistory.add(MistakeRecord(
-        expected: cue.text,
-        typed: typed,
-        accuracy: accuracy,
-      ));
+      _mistakeHistory.add(
+        MistakeRecord(expected: cue.text, typed: typed, accuracy: accuracy),
+      );
     }
 
     setState(() {
@@ -261,16 +265,12 @@ class _TypingScreenState extends ConsumerState<TypingScreen> {
     setState(() {
       _result = null;
       _showSuccessBurst = false;
-      _inputController.clear();
     });
     _playCurrentCue();
   }
 
   Future<void> _analyzeMistakes() async {
-    if (_mistakeHistory.isEmpty) {
-      _showEmptyAnalysis();
-      return;
-    }
+    if (_mistakeHistory.isEmpty) return;
 
     setState(() => _isAnalyzing = true);
 
@@ -304,37 +304,7 @@ class _TypingScreenState extends ConsumerState<TypingScreen> {
     });
   }
 
-  void _showEmptyAnalysis() {
-    showDialog(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('练习完成 🎉'),
-        content: const Text('太棒了！你全部答对了，没有发现薄弱点。继续保持！'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('好的'),
-          ),
-        ],
-      ),
-    );
-  }
-
   void _showSessionComplete() {
-    if (_isAnalyzing) {
-      _showAnalysisDialog();
-      return;
-    }
-
-    if (_analysis == null) {
-      _analyzeMistakes().then((_) {
-        if (mounted && _analysis != null) {
-          _showAnalysisDialog();
-        }
-      });
-      return;
-    }
-
     _showAnalysisDialog();
   }
 
@@ -380,6 +350,9 @@ class _TypingScreenState extends ConsumerState<TypingScreen> {
                       _buildLoadingSection('正在生成专属练习...')
                     else
                       _buildGenerateButton(),
+                  ] else ...[
+                    const SizedBox(height: PlatformSpacing.md),
+                    _buildAnalysisPrompt(ctx),
                   ],
                 ],
               ),
@@ -404,12 +377,8 @@ class _TypingScreenState extends ConsumerState<TypingScreen> {
   }
 
   Widget _buildSessionStats() {
-    final total = _validCueCount;
-    final mistakes = _mistakeHistory.length;
-    final correct = total - mistakes;
-    final avgAccuracy = mistakes > 0
-        ? _mistakeHistory.fold(0.0, (sum, m) => sum + m.accuracy) / mistakes
-        : 100.0;
+    final summary = _sessionTracker.summarize(_validCueCount);
+    final avgAccuracy = summary.averageFirstAttemptAccuracy;
 
     return Container(
       padding: const EdgeInsets.all(PlatformSpacing.md),
@@ -421,17 +390,63 @@ class _TypingScreenState extends ConsumerState<TypingScreen> {
         children: [
           const Text('本次练习', style: TextStyle(fontWeight: FontWeight.w600)),
           const SizedBox(height: PlatformSpacing.sm),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceAround,
+          Wrap(
+            alignment: WrapAlignment.center,
+            spacing: PlatformSpacing.lg,
+            runSpacing: PlatformSpacing.sm,
             children: [
-              _buildStatItem('总题数', '$total'),
-              _buildStatItem('正确', '$correct', PlatformColors.green),
-              _buildStatItem('错误', '$mistakes',
-                  mistakes > 0 ? PlatformColors.red : PlatformColors.green),
-              _buildStatItem('均分', '${avgAccuracy.toStringAsFixed(1)}%'),
+              _buildStatItem('总题数', '${summary.totalCues}'),
+              _buildStatItem('已作答', '${summary.attemptedCues}'),
+              _buildStatItem(
+                '首次正确',
+                '${summary.firstAttemptCorrect}',
+                PlatformColors.green,
+              ),
+              _buildStatItem('未作答', '${summary.unattemptedCues}'),
+              _buildStatItem(
+                '首次均分',
+                avgAccuracy == null
+                    ? '—'
+                    : '${avgAccuracy.toStringAsFixed(1)}%',
+              ),
             ],
           ),
+          if (summary.retryCount > 0) ...[
+            const SizedBox(height: PlatformSpacing.sm),
+            Text('另完成 ${summary.retryCount} 次重试，不覆盖首次作答结果'),
+          ],
+          const SizedBox(height: PlatformSpacing.xs),
+          Text(
+            '均分仅统计已作答句子的首次尝试；未作答不计为正确。',
+            style: PlatformTextStyles.caption,
+            textAlign: TextAlign.center,
+          ),
         ],
+      ),
+    );
+  }
+
+  Widget _buildAnalysisPrompt(BuildContext dialogContext) {
+    if (_mistakeHistory.isEmpty) {
+      final summary = _sessionTracker.summarize(_validCueCount);
+      final message = summary.attemptedCues == 0
+          ? '还没有作答记录。'
+          : summary.unattemptedCues > 0
+          ? '已作答句子没有错误；另有 ${summary.unattemptedCues} 句未作答。'
+          : '本次已作答句子均正确。';
+      return Text(message, textAlign: TextAlign.center);
+    }
+
+    return Center(
+      child: OutlinedButton.icon(
+        onPressed: () async {
+          await _analyzeMistakes();
+          if (!mounted || !dialogContext.mounted) return;
+          Navigator.pop(dialogContext);
+          _showAnalysisDialog();
+        },
+        icon: const Icon(Icons.auto_awesome),
+        label: const Text('使用 AI 分析错误（可选）'),
       ),
     );
   }
@@ -494,61 +509,70 @@ class _TypingScreenState extends ConsumerState<TypingScreen> {
             ),
           )
         else
-          ...analysis.patterns.map((p) => Padding(
-                padding: const EdgeInsets.only(bottom: PlatformSpacing.sm),
-                child: Container(
-                  width: double.infinity,
-                  padding: const EdgeInsets.all(PlatformSpacing.sm),
-                  decoration: BoxDecoration(
-                    color: PlatformColors.amber.withAlpha(15),
-                    borderRadius: BorderRadius.circular(8),
-                    border: Border.all(
-                      color: PlatformColors.amber.withAlpha(40),
-                    ),
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        p.description,
-                        style: const TextStyle(fontSize: 13, height: 1.4),
-                      ),
-                      if (p.examples.isNotEmpty) ...[
-                        const SizedBox(height: PlatformSpacing.xs),
-                        Text(
-                          '示例: ${p.examples.join(", ")}',
-                          style: TextStyle(
-                            fontSize: 12,
-                            color: ThemeColors.of(context).onSurfaceVariant,
-                          ),
-                        ),
-                      ],
-                    ],
-                  ),
+          ...analysis.patterns.map(
+            (p) => Padding(
+              padding: const EdgeInsets.only(bottom: PlatformSpacing.sm),
+              child: Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(PlatformSpacing.sm),
+                decoration: BoxDecoration(
+                  color: PlatformColors.amber.withAlpha(15),
+                  borderRadius: BorderRadius.circular(8),
+                  border: Border.all(color: PlatformColors.amber.withAlpha(40)),
                 ),
-              )),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      p.description,
+                      style: const TextStyle(fontSize: 13, height: 1.4),
+                    ),
+                    if (p.examples.isNotEmpty) ...[
+                      const SizedBox(height: PlatformSpacing.xs),
+                      Text(
+                        '示例: ${p.examples.join(", ")}',
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: ThemeColors.of(context).onSurfaceVariant,
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ),
+          ),
         if (analysis.suggestions.isNotEmpty) ...[
           const SizedBox(height: PlatformSpacing.sm),
           Row(
             children: [
-              const Icon(Icons.tips_and_updates, size: 18, color: PlatformColors.primary),
+              const Icon(
+                Icons.tips_and_updates,
+                size: 18,
+                color: PlatformColors.primary,
+              ),
               const SizedBox(width: PlatformSpacing.xs),
               const Text('建议', style: TextStyle(fontWeight: FontWeight.w600)),
             ],
           ),
           const SizedBox(height: PlatformSpacing.xs),
-          ...analysis.suggestions.map((s) => Padding(
-                padding: const EdgeInsets.only(bottom: PlatformSpacing.xs),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Text('• ', style: TextStyle(fontSize: 13)),
-                    Expanded(
-                      child: Text(s, style: const TextStyle(fontSize: 13, height: 1.4)),
+          ...analysis.suggestions.map(
+            (s) => Padding(
+              padding: const EdgeInsets.only(bottom: PlatformSpacing.xs),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text('• ', style: TextStyle(fontSize: 13)),
+                  Expanded(
+                    child: Text(
+                      s,
+                      style: const TextStyle(fontSize: 13, height: 1.4),
                     ),
-                  ],
-                ),
-              )),
+                  ),
+                ],
+              ),
+            ),
+          ),
         ],
       ],
     );
@@ -580,7 +604,11 @@ class _TypingScreenState extends ConsumerState<TypingScreen> {
       children: [
         Row(
           children: [
-            const Icon(Icons.fitness_center, size: 18, color: PlatformColors.green),
+            const Icon(
+              Icons.fitness_center,
+              size: 18,
+              color: PlatformColors.green,
+            ),
             const SizedBox(width: PlatformSpacing.xs),
             const Text('专属练习', style: TextStyle(fontWeight: FontWeight.w600)),
           ],
@@ -597,9 +625,7 @@ class _TypingScreenState extends ConsumerState<TypingScreen> {
               decoration: BoxDecoration(
                 color: PlatformColors.green.withAlpha(10),
                 borderRadius: BorderRadius.circular(8),
-                border: Border.all(
-                  color: PlatformColors.green.withAlpha(40),
-                ),
+                border: Border.all(color: PlatformColors.green.withAlpha(40)),
               ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -654,6 +680,7 @@ class _TypingScreenState extends ConsumerState<TypingScreen> {
       _showSuccessBurst = false;
       _inputController.clear();
       _mistakeHistory.clear();
+      _sessionTracker.reset();
       _analysis = null;
       _adaptiveSentences = null;
     });
@@ -714,7 +741,11 @@ class _TypingScreenState extends ConsumerState<TypingScreen> {
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              const Icon(Icons.error_outline, size: 48, color: PlatformColors.error),
+              const Icon(
+                Icons.error_outline,
+                size: 48,
+                color: PlatformColors.error,
+              ),
               const SizedBox(height: 16),
               Text(_initError!, style: PlatformTextStyles.body),
               const SizedBox(height: 16),
@@ -771,13 +802,19 @@ class _TypingScreenState extends ConsumerState<TypingScreen> {
 
     return AspectRatio(
       aspectRatio: _videoController!.value.aspectRatio,
-      child: Video(controller: _videoController!.videoController!, controls: null),
+      child: Video(
+        controller: _videoController!.videoController!,
+        controls: null,
+      ),
     );
   }
 
   Widget _buildProgressBar() {
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: PlatformSpacing.md, vertical: 4),
+      padding: const EdgeInsets.symmetric(
+        horizontal: PlatformSpacing.md,
+        vertical: 4,
+      ),
       child: Column(
         children: [
           Row(
@@ -811,7 +848,9 @@ class _TypingScreenState extends ConsumerState<TypingScreen> {
           ),
           const SizedBox(height: 4),
           LinearProgressIndicator(
-            value: _validCueCount > 0 ? (_validCueIndex + 1) / _validCueCount : 0,
+            value: _validCueCount > 0
+                ? (_validCueIndex + 1) / _validCueCount
+                : 0,
             backgroundColor: PlatformColors.gray.withAlpha(30),
             valueColor: AlwaysStoppedAnimation(PlatformColors.primary),
           ),
@@ -922,12 +961,12 @@ class _TypingScreenState extends ConsumerState<TypingScreen> {
               color: _result!.accuracy >= 80
                   ? PlatformColors.green
                   : _result!.accuracy >= 50
-                      ? PlatformColors.amber
-                      : PlatformColors.red,
+                  ? PlatformColors.amber
+                  : PlatformColors.red,
             ),
           ),
           const SizedBox(height: PlatformSpacing.sm),
-          if (diffs != null) CharDiffView(diffs: diffs),
+          if (diffs != null) WordDiffView(diffs: diffs),
           const SizedBox(height: PlatformSpacing.sm),
           Text(
             '标准答案: ${_result!.expected}',
@@ -1004,12 +1043,12 @@ class _TypingScreenState extends ConsumerState<TypingScreen> {
               onPressed: _isPlaying
                   ? null
                   : hasResult
-                      ? canGoNext
-                          ? () => _goTo(1)
-                          : null
-                      : _inputController.text.isNotEmpty
-                          ? _submitAnswer
-                          : null,
+                  ? canGoNext
+                        ? () => _goTo(1)
+                        : null
+                  : _inputController.text.isNotEmpty
+                  ? _submitAnswer
+                  : null,
               icon: Icon(hasResult ? Icons.arrow_forward : Icons.check),
               label: Text(hasResult ? '下一句' : '检查'),
               style: ElevatedButton.styleFrom(
@@ -1032,7 +1071,7 @@ class TypingResult {
   final double accuracy;
   final String expected;
   final String typed;
-  final List<CharDiff>? diffs;
+  final List<WordDiff>? diffs;
   final bool perfect;
 
   const TypingResult({

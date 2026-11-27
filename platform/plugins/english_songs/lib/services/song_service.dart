@@ -84,17 +84,21 @@ class SongService {
       orderBy: 'created_at DESC',
     );
 
-    return rows.map((r) => SongData(
-      id: r['id'] as String,
-      userId: r['user_id'] as String,
-      title: r['title'] as String,
-      artist: r['artist'] as String?,
-      format: r['format'] as String,
-      hasTimestamps: (r['has_timestamps'] as int) == 1,
-      audioFilePath: r['audio_file_path'] as String?,
-      createdAt: DateTime.parse(r['created_at'] as String),
-      updatedAt: DateTime.parse(r['updated_at'] as String),
-    )).toList();
+    return rows
+        .map(
+          (r) => SongData(
+            id: r['id'] as String,
+            userId: r['user_id'] as String,
+            title: r['title'] as String,
+            artist: r['artist'] as String?,
+            format: r['format'] as String,
+            hasTimestamps: (r['has_timestamps'] as int) == 1,
+            audioFilePath: r['audio_file_path'] as String?,
+            createdAt: DateTime.parse(r['created_at'] as String),
+            updatedAt: DateTime.parse(r['updated_at'] as String),
+          ),
+        )
+        .toList();
   }
 
   Future<SongData?> getSong(String id) async {
@@ -129,17 +133,19 @@ class SongService {
     for (final row in rows) {
       final lineId = row['id'] as String;
       final marks = await _getLiaisonMarks(lineId);
-      lines.add(SongLyricLine(
-        id: lineId,
-        songId: row['song_id'] as String,
-        lineIndex: row['line_index'] as int,
-        startTime: row['start_time'] as double?,
-        endTime: row['end_time'] as double?,
-        text: row['text'] as String,
-        textZh: row['text_zh'] as String?,
-        liaisonMarks: marks.isNotEmpty ? marks : null,
-        createdAt: DateTime.parse(row['created_at'] as String),
-      ));
+      lines.add(
+        SongLyricLine(
+          id: lineId,
+          songId: row['song_id'] as String,
+          lineIndex: row['line_index'] as int,
+          startTime: row['start_time'] as double?,
+          endTime: row['end_time'] as double?,
+          text: row['text'] as String,
+          textZh: row['text_zh'] as String?,
+          liaisonMarks: marks.isNotEmpty ? marks : null,
+          createdAt: DateTime.parse(row['created_at'] as String),
+        ),
+      );
     }
 
     return lines;
@@ -154,17 +160,21 @@ class SongService {
       orderBy: 'start_char ASC',
     );
 
-    return rows.map((r) => LiaisonMark(
-      text: r['text'] as String,
-      startChar: r['start_char'] as int,
-      endChar: r['end_char'] as int,
-      type: LiaisonType.values.firstWhere(
-        (t) => t.name == r['type'],
-        orElse: () => LiaisonType.other,
-      ),
-      pronunciation: r['pronunciation'] as String,
-      detectedBy: r['detected_by'] as String,
-    )).toList();
+    return rows
+        .map(
+          (r) => LiaisonMark(
+            text: r['text'] as String,
+            startChar: r['start_char'] as int,
+            endChar: r['end_char'] as int,
+            type: LiaisonType.values.firstWhere(
+              (t) => t.name == r['type'],
+              orElse: () => LiaisonType.other,
+            ),
+            pronunciation: r['pronunciation'] as String,
+            detectedBy: r['detected_by'] as String,
+          ),
+        )
+        .toList();
   }
 
   Future<void> deleteSong(String id) async {
@@ -229,38 +239,20 @@ class SongService {
 
     final recordings = <SongRecordingData>[];
     for (final row in rows) {
-      final score = await _getScoreForRecording(row['id'] as String);
-      recordings.add(SongRecordingData(
-        id: row['id'] as String,
-        userId: row['user_id'] as String,
-        songId: row['song_id'] as String,
-        lineId: row['line_id'] as String,
-        recordingPath: row['recording_path'] as String?,
-        recognizedText: row['recognized_text'] as String?,
-        score: score,
-        createdAt: DateTime.parse(row['created_at'] as String),
-      ));
+      recordings.add(
+        SongRecordingData(
+          id: row['id'] as String,
+          userId: row['user_id'] as String,
+          songId: row['song_id'] as String,
+          lineId: row['line_id'] as String,
+          recordingPath: row['recording_path'] as String?,
+          // Legacy transcripts and scores were simulated, not assessed.
+          createdAt: DateTime.parse(row['created_at'] as String),
+        ),
+      );
     }
 
     return recordings;
-  }
-
-  Future<SongScoreResult?> _getScoreForRecording(String recordingId) async {
-    final db = await _db;
-    final rows = await db.query(
-      'song_scores',
-      where: 'recording_id = ?',
-      whereArgs: [recordingId],
-    );
-
-    if (rows.isEmpty) return null;
-    final r = rows.first;
-    return SongScoreResult(
-      totalScore: r['total_score'] as int,
-      pronunciationScore: r['pronunciation_score'] as int,
-      rhythmScore: r['rhythm_score'] as int,
-      liaisonScore: r['liaison_score'] as int?,
-    );
   }
 
   Future<List<SongRecordingData>> getBestRecordings(String songId) async {
@@ -275,11 +267,6 @@ class SongService {
     for (final line in lines) {
       final recordings = await getRecordingsForLine(line['id'] as String);
       if (recordings.isNotEmpty) {
-        recordings.sort((a, b) {
-          final sa = a.score?.totalScore ?? 0;
-          final sb = b.score?.totalScore ?? 0;
-          return sb.compareTo(sa);
-        });
         best.add(recordings.first);
       }
     }
@@ -335,18 +322,22 @@ class SongService {
       orderBy: 'created_at DESC',
     );
 
-    return rows.map((r) => SongFavoriteData(
-      id: r['id'] as String,
-      userId: r['user_id'] as String,
-      songId: r['song_id'] as String?,
-      lineId: r['line_id'] as String?,
-      text: r['text'] as String,
-      pronunciation: r['pronunciation'] as String,
-      type: r['type'] as String,
-      startChar: r['start_char'] as int?,
-      endChar: r['end_char'] as int?,
-      createdAt: DateTime.parse(r['created_at'] as String),
-    )).toList();
+    return rows
+        .map(
+          (r) => SongFavoriteData(
+            id: r['id'] as String,
+            userId: r['user_id'] as String,
+            songId: r['song_id'] as String?,
+            lineId: r['line_id'] as String?,
+            text: r['text'] as String,
+            pronunciation: r['pronunciation'] as String,
+            type: r['type'] as String,
+            startChar: r['start_char'] as int?,
+            endChar: r['end_char'] as int?,
+            createdAt: DateTime.parse(r['created_at'] as String),
+          ),
+        )
+        .toList();
   }
 
   Future<bool> isFavorite({

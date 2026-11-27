@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:math';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -11,7 +10,6 @@ import '../providers/song_providers.dart';
 import '../services/audio_playback_service.dart';
 import '../services/liaison_detector.dart';
 import '../services/recording_service.dart';
-import '../services/scoring_service.dart';
 import 'favorites_screen.dart';
 
 class SongPlayerScreen extends ConsumerStatefulWidget {
@@ -40,6 +38,7 @@ class SongPlayerScreen extends ConsumerStatefulWidget {
 
 class _SongPlayerScreenState extends ConsumerState<SongPlayerScreen> {
   final AudioPlaybackService _audioService = AudioPlaybackService();
+  final AudioPlaybackService _recordingPlaybackService = AudioPlaybackService();
   final RecordingService _recordingService = RecordingService();
   StreamSubscription<PlaybackState>? _stateSub;
   StreamSubscription<double>? _positionSub;
@@ -57,9 +56,10 @@ class _SongPlayerScreenState extends ConsumerState<SongPlayerScreen> {
   bool _liaisonDetecting = false;
 
   bool _isRecording = false;
-  bool _showScoring = false;
-  SongScoreResult? _currentScore;
-  final _recordingController = TextEditingController();
+  bool _hasAudioSignal = false;
+  final Stopwatch _recordingStopwatch = Stopwatch();
+  String? _recordingPath;
+  String? _recordingFeedback;
 
   final ScrollController _scrollController = ScrollController();
 
@@ -140,9 +140,9 @@ class _SongPlayerScreenState extends ConsumerState<SongPlayerScreen> {
     _durationSub?.cancel();
     _amplitudeSub?.cancel();
     _audioService.dispose();
+    _recordingPlaybackService.dispose();
     _recordingService.dispose();
     _scrollController.dispose();
-    _recordingController.dispose();
     super.dispose();
   }
 
@@ -153,7 +153,9 @@ class _SongPlayerScreenState extends ConsumerState<SongPlayerScreen> {
       final updated = <SongLyricLine>[];
       for (final line in _lines) {
         final marks = LiaisonDetector.detect(line.text);
-        updated.add(line.copyWith(liaisonMarks: marks.isNotEmpty ? marks : null));
+        updated.add(
+          line.copyWith(liaisonMarks: marks.isNotEmpty ? marks : null),
+        );
       }
 
       if (mounted) {
@@ -204,7 +206,8 @@ class _SongPlayerScreenState extends ConsumerState<SongPlayerScreen> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (_scrollController.hasClients) {
         final itemHeight = 48.0;
-        final offset = (_activeLineIndex * itemHeight) -
+        final offset =
+            (_activeLineIndex * itemHeight) -
             (_scrollController.position.viewportDimension / 2) +
             (itemHeight / 2);
         _scrollController.animateTo(
@@ -246,7 +249,11 @@ class _SongPlayerScreenState extends ConsumerState<SongPlayerScreen> {
       if (!hasPermission) {
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('Microphone permission required')),
+            const SnackBar(
+              content: Text(
+                'Microphone permission denied. No assessable recording.',
+              ),
+            ),
           );
         }
         return;
@@ -256,12 +263,17 @@ class _SongPlayerScreenState extends ConsumerState<SongPlayerScreen> {
 
       setState(() {
         _isRecording = true;
-        _showScoring = false;
-        _currentScore = null;
-        _recordingController.clear();
+        _hasAudioSignal = false;
+        _recordingPath = null;
+        _recordingFeedback = null;
       });
+      _recordingStopwatch
+        ..reset()
+        ..start();
 
-      _amplitudeSub = _recordingService.amplitudeStream.listen((_) {});
+      _amplitudeSub = _recordingService.amplitudeStream.listen((amplitude) {
+        if (amplitude > -45) _hasAudioSignal = true;
+      });
 
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -271,23 +283,18 @@ class _SongPlayerScreenState extends ConsumerState<SongPlayerScreen> {
           ),
         );
       }
-
-      Future.delayed(const Duration(seconds: 3), () {
-        if (mounted && _isRecording) {
-          _stopRecording();
-        }
-      });
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Recording failed: $e')),
-        );
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text('Recording failed: $e')));
       }
     }
   }
 
   void _stopRecording() async {
+    if (!_isRecording) return;
     _amplitudeSub?.cancel();
+    _recordingStopwatch.stop();
 
     setState(() => _isRecording = false);
 
@@ -296,19 +303,21 @@ class _SongPlayerScreenState extends ConsumerState<SongPlayerScreen> {
 
     try {
       final result = await _recordingService.stopRecording();
-
-      final simulatedText = _generateSimulatedRecording(currentLine.text);
-      _recordingController.text = simulatedText;
-
-      final score = SongScoringService.calculateScore(
-        originalText: currentLine.text,
-        recordedText: simulatedText,
-        liaisonMarks: currentLine.liaisonMarks,
-      );
+      final hasDuration = _recordingStopwatch.elapsedMilliseconds >= 400;
+      if (!_hasAudioSignal || !hasDuration || result.filePath.isEmpty) {
+        setState(() {
+          _recordingPath = null;
+          _recordingFeedback =
+              'No assessable recording. No usable audio signal was detected.';
+        });
+        return;
+      }
 
       setState(() {
-        _showScoring = true;
-        _currentScore = score;
+        _recordingPath = result.filePath;
+        _recordingFeedback =
+            'Recording saved. Automatic pronunciation scoring is unavailable; '
+            'compare your recording with the original and reflect on the differences.';
       });
 
       if (widget.songId != null) {
@@ -320,32 +329,38 @@ class _SongPlayerScreenState extends ConsumerState<SongPlayerScreen> {
             songId: widget.songId!,
             lineId: currentLine.id,
             recordingPath: result.filePath,
-            recognizedText: simulatedText,
-            score: score,
           );
         } catch (_) {}
       }
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Stop recording failed: $e')),
-        );
+        setState(() => _recordingFeedback = 'Recording unavailable: $e');
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text('Stop recording failed: $e')));
       }
     }
   }
 
-  String _generateSimulatedRecording(String original) {
-    final words = original.split(' ');
-    final random = Random();
-    final result = <String>[];
+  Future<void> _playRecording() async {
+    final path = _recordingPath;
+    if (path == null) return;
 
-    for (final word in words) {
-      if (random.nextDouble() > 0.15) {
-        result.add(word);
+    try {
+      await _audioService.pause();
+      await _recordingPlaybackService.loadAudio(path);
+      await _recordingPlaybackService.play();
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text('Unable to play recording: $e')));
       }
     }
+  }
 
-    return result.join(' ');
+  Future<void> _playOriginalLine() async {
+    await _recordingPlaybackService.pause();
+    _jumpToLine(_activeLineIndex);
   }
 
   void _nextLine() {
@@ -390,7 +405,9 @@ class _SongPlayerScreenState extends ConsumerState<SongPlayerScreen> {
           IconButton(
             icon: Icon(
               _showLiaisons ? Icons.link : Icons.link_off,
-              color: _showLiaisons ? PlatformColors.primary : ThemeColors.of(context).onSurfaceVariant,
+              color: _showLiaisons
+                  ? PlatformColors.primary
+                  : ThemeColors.of(context).onSurfaceVariant,
             ),
             tooltip: _showLiaisons ? 'Hide Liaisons' : 'Show Liaisons',
             onPressed: () => setState(() => _showLiaisons = !_showLiaisons),
@@ -411,7 +428,7 @@ class _SongPlayerScreenState extends ConsumerState<SongPlayerScreen> {
           _buildProgressBar(),
           _buildPlaybackControls(),
           Expanded(child: _buildLyricsList()),
-          if (_showScoring && _currentScore != null) _buildScoringPanel(),
+          if (_recordingFeedback != null) _buildRecordingReviewPanel(),
           _buildRecordingBar(),
         ],
       ),
@@ -423,10 +440,7 @@ class _SongPlayerScreenState extends ConsumerState<SongPlayerScreen> {
       padding: const EdgeInsets.symmetric(horizontal: PlatformSpacing.md),
       child: Row(
         children: [
-          Text(
-            _formatTime(_currentTime),
-            style: PlatformTextStyles.caption,
-          ),
+          Text(_formatTime(_currentTime), style: PlatformTextStyles.caption),
           Expanded(
             child: Slider(
               value: _currentTime.clamp(0, _totalDuration),
@@ -439,10 +453,7 @@ class _SongPlayerScreenState extends ConsumerState<SongPlayerScreen> {
                   : null,
             ),
           ),
-          Text(
-            _formatTime(_totalDuration),
-            style: PlatformTextStyles.caption,
-          ),
+          Text(_formatTime(_totalDuration), style: PlatformTextStyles.caption),
         ],
       ),
     );
@@ -465,7 +476,8 @@ class _SongPlayerScreenState extends ConsumerState<SongPlayerScreen> {
               shape: BoxShape.circle,
               color: widget.hasTimestamps
                   ? PlatformColors.primary
-                  : ThemeColors.of(context).onSurfaceVariant.withValues(alpha: 0.3),
+                  : ThemeColors.of(context).onSurfaceVariant
+                        .withValues(alpha: 0.3),
             ),
             child: IconButton(
               icon: Icon(_isPlaying ? Icons.pause : Icons.play_arrow),
@@ -484,7 +496,9 @@ class _SongPlayerScreenState extends ConsumerState<SongPlayerScreen> {
           IconButton(
             icon: Icon(
               Icons.loop,
-              color: _isLooping ? PlatformColors.amber : ThemeColors.of(context).onSurfaceVariant,
+              color: _isLooping
+                  ? PlatformColors.amber
+                  : ThemeColors.of(context).onSurfaceVariant,
             ),
             iconSize: 28,
             tooltip: 'Loop current line',
@@ -505,7 +519,10 @@ class _SongPlayerScreenState extends ConsumerState<SongPlayerScreen> {
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: ThemeColors.of(context).onSurfaceVariant.withValues(alpha: 0.3)),
+        border: Border.all(
+          color: ThemeColors.of(context).onSurfaceVariant
+              .withValues(alpha: 0.3),
+        ),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -523,7 +540,8 @@ class _SongPlayerScreenState extends ConsumerState<SongPlayerScreen> {
               size: 18,
               color: currentIndex > 0
                   ? ThemeColors.of(context).onSurface
-                  : ThemeColors.of(context).onSurfaceVariant.withValues(alpha: 0.3),
+                  : ThemeColors.of(context).onSurfaceVariant
+                        .withValues(alpha: 0.3),
             ),
           ),
           const SizedBox(width: 4),
@@ -557,7 +575,8 @@ class _SongPlayerScreenState extends ConsumerState<SongPlayerScreen> {
               size: 18,
               color: currentIndex < speeds.length - 1
                   ? ThemeColors.of(context).onSurface
-                  : ThemeColors.of(context).onSurfaceVariant.withValues(alpha: 0.3),
+                  : ThemeColors.of(context).onSurfaceVariant
+                        .withValues(alpha: 0.3),
             ),
           ),
         ],
@@ -615,24 +634,30 @@ class _SongPlayerScreenState extends ConsumerState<SongPlayerScreen> {
                 if (isActive && _isLooping)
                   const Padding(
                     padding: EdgeInsets.only(right: 4),
-                    child: Icon(Icons.loop, size: 14, color: PlatformColors.amber),
+                    child: Icon(
+                      Icons.loop,
+                      size: 14,
+                      color: PlatformColors.amber,
+                    ),
                   ),
                 Expanded(
                   child: isActive && line.wordTimings != null
                       ? _buildWordTimingText(line)
                       : _showLiaisons && line.liaisonMarks != null
-                          ? _buildRichLyricText(line)
-                          : Text(
-                              line.text,
-                              style: PlatformTextStyles.body.copyWith(
-                                fontSize: 18,
-                                fontWeight: isActive ? FontWeight.w700 : FontWeight.w400,
-                                color: isActive
-                                    ? ThemeColors.of(context).onSurface
-                                    : ThemeColors.of(context).onSurfaceVariant,
-                                height: 1.6,
-                              ),
-                            ),
+                      ? _buildRichLyricText(line)
+                      : Text(
+                          line.text,
+                          style: PlatformTextStyles.body.copyWith(
+                            fontSize: 18,
+                            fontWeight: isActive
+                                ? FontWeight.w700
+                                : FontWeight.w400,
+                            color: isActive
+                                ? ThemeColors.of(context).onSurface
+                                : ThemeColors.of(context).onSurfaceVariant,
+                            height: 1.6,
+                          ),
+                        ),
                 ),
               ],
             ),
@@ -655,28 +680,27 @@ class _SongPlayerScreenState extends ConsumerState<SongPlayerScreen> {
           : line.endTime ?? _totalDuration;
       final isCurrentWord = _currentTime >= wt.time && _currentTime < nextTime;
 
-      spans.add(TextSpan(
-        text: '${wt.word}${i < wordTimings.length - 1 ? " " : ""}',
-        style: TextStyle(
-          fontSize: 18,
-          fontWeight: isCurrentWord ? FontWeight.w700 : FontWeight.w400,
-          color: isCurrentWord
-              ? PlatformColors.primary
-              : ThemeColors.of(context).onSurface,
-          backgroundColor: isCurrentWord
-              ? PlatformColors.primary.withValues(alpha: 0.15)
-              : null,
-          height: 1.6,
+      spans.add(
+        TextSpan(
+          text: '${wt.word}${i < wordTimings.length - 1 ? " " : ""}',
+          style: TextStyle(
+            fontSize: 18,
+            fontWeight: isCurrentWord ? FontWeight.w700 : FontWeight.w400,
+            color: isCurrentWord
+                ? PlatformColors.primary
+                : ThemeColors.of(context).onSurface,
+            backgroundColor: isCurrentWord
+                ? PlatformColors.primary.withValues(alpha: 0.15)
+                : null,
+            height: 1.6,
+          ),
         ),
-      ));
+      );
     }
 
     return RichText(
       text: TextSpan(
-        style: PlatformTextStyles.body.copyWith(
-          fontSize: 18,
-          height: 1.6,
-        ),
+        style: PlatformTextStyles.body.copyWith(fontSize: 18, height: 1.6),
         children: spans,
       ),
     );
@@ -692,26 +716,26 @@ class _SongPlayerScreenState extends ConsumerState<SongPlayerScreen> {
 
     for (final mark in sortedMarks) {
       if (mark.startChar > lastEnd) {
-        spans.add(TextSpan(
-          text: line.text.substring(lastEnd, mark.startChar),
-        ));
+        spans.add(TextSpan(text: line.text.substring(lastEnd, mark.startChar)));
       }
 
       if (mark.endChar <= line.text.length) {
-        spans.add(TextSpan(
-          text: line.text.substring(mark.startChar, mark.endChar),
-          style: TextStyle(
-            color: _liaisonColors[mark.type] ?? PlatformColors.gray,
-            decoration: mark.type == LiaisonType.weakForm
-                ? TextDecoration.underline
-                : TextDecoration.underline,
-            decorationColor: _liaisonColors[mark.type] ?? PlatformColors.gray,
-            decorationStyle: mark.type == LiaisonType.weakForm
-                ? TextDecorationStyle.dashed
-                : TextDecorationStyle.solid,
-            fontWeight: FontWeight.w600,
+        spans.add(
+          TextSpan(
+            text: line.text.substring(mark.startChar, mark.endChar),
+            style: TextStyle(
+              color: _liaisonColors[mark.type] ?? PlatformColors.gray,
+              decoration: mark.type == LiaisonType.weakForm
+                  ? TextDecoration.underline
+                  : TextDecoration.underline,
+              decorationColor: _liaisonColors[mark.type] ?? PlatformColors.gray,
+              decorationStyle: mark.type == LiaisonType.weakForm
+                  ? TextDecorationStyle.dashed
+                  : TextDecorationStyle.solid,
+              fontWeight: FontWeight.w600,
+            ),
           ),
-        ));
+        );
         lastEnd = mark.endChar;
       }
     }
@@ -752,7 +776,8 @@ class _SongPlayerScreenState extends ConsumerState<SongPlayerScreen> {
             child: Container(
               padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
               decoration: BoxDecoration(
-                color: (_liaisonColors[mark.type] ?? PlatformColors.gray).withValues(alpha: 0.15),
+                color: (_liaisonColors[mark.type] ?? PlatformColors.gray)
+                    .withValues(alpha: 0.15),
                 borderRadius: BorderRadius.circular(4),
               ),
               child: Row(
@@ -802,16 +827,22 @@ class _SongPlayerScreenState extends ConsumerState<SongPlayerScreen> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text('Pronunciation: ${mark.pronunciation}',
-                style: PlatformTextStyles.body),
+            Text(
+              'Pronunciation: ${mark.pronunciation}',
+              style: PlatformTextStyles.body,
+            ),
             const SizedBox(height: 8),
-            Text('Type: ${mark.type.displayName}',
-                style: PlatformTextStyles.caption),
+            Text(
+              'Type: ${mark.type.displayName}',
+              style: PlatformTextStyles.caption,
+            ),
             const SizedBox(height: 4),
-            Text('Detected by: ${mark.detectedBy}',
-                style: PlatformTextStyles.caption.copyWith(
-                  color: ThemeColors.of(context).onSurfaceVariant,
-                )),
+            Text(
+              'Detected by: ${mark.detectedBy}',
+              style: PlatformTextStyles.caption.copyWith(
+                color: ThemeColors.of(context).onSurfaceVariant,
+              ),
+            ),
           ],
         ),
         actions: [
@@ -892,9 +923,7 @@ class _SongPlayerScreenState extends ConsumerState<SongPlayerScreen> {
       padding: const EdgeInsets.all(PlatformSpacing.md),
       decoration: BoxDecoration(
         color: ThemeColors.of(context).surface,
-        border: Border(
-          top: BorderSide(color: ThemeColors.of(context).outline),
-        ),
+        border: Border(top: BorderSide(color: ThemeColors.of(context).outline)),
       ),
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -909,7 +938,7 @@ class _SongPlayerScreenState extends ConsumerState<SongPlayerScreen> {
                   child: CircularProgressIndicator(strokeWidth: 2),
                 ),
                 SizedBox(width: 8),
-                Text('Recording...'),
+                Text('Recording... tap the microphone to stop'),
               ],
             ),
             const SizedBox(height: 8),
@@ -921,7 +950,9 @@ class _SongPlayerScreenState extends ConsumerState<SongPlayerScreen> {
                 Container(
                   decoration: BoxDecoration(
                     shape: BoxShape.circle,
-                    color: _isRecording ? PlatformColors.red : PlatformColors.primary,
+                    color: _isRecording
+                        ? PlatformColors.red
+                        : PlatformColors.primary,
                   ),
                   child: IconButton(
                     icon: const Icon(Icons.mic, color: Colors.white),
@@ -932,7 +963,7 @@ class _SongPlayerScreenState extends ConsumerState<SongPlayerScreen> {
               ],
               Text(
                 _currentLine != null
-                    ? 'Tap mic to sing along'
+                    ? 'Tap mic to record; tap again to stop'
                     : 'Select a line to start',
                 style: PlatformTextStyles.caption.copyWith(
                   color: ThemeColors.of(context).onSurfaceVariant,
@@ -945,81 +976,62 @@ class _SongPlayerScreenState extends ConsumerState<SongPlayerScreen> {
     );
   }
 
-  Widget _buildScoringPanel() {
-    final score = _currentScore!;
-    final isLow = score.totalScore < 60;
-
+  Widget _buildRecordingReviewPanel() {
     return Container(
       margin: const EdgeInsets.all(PlatformSpacing.md),
       padding: const EdgeInsets.all(PlatformSpacing.md),
       decoration: BoxDecoration(
         color: ThemeColors.of(context).surface,
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(
-          color: isLow ? PlatformColors.red.withValues(alpha: 0.3) : PlatformColors.green.withValues(alpha: 0.3),
-        ),
+        border: Border.all(color: ThemeColors.of(context).outline),
       ),
       child: Column(
         mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Text('Score', style: PlatformTextStyles.title),
-              IconButton(
-                icon: const Icon(Icons.close, size: 18),
-                onPressed: () => setState(() => _showScoring = false),
-              ),
-            ],
-          ),
-          const SizedBox(height: PlatformSpacing.sm),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              SizedBox(
-                width: 64,
-                height: 64,
-                child: Stack(
-                  alignment: Alignment.center,
-                  children: [
-                    CircularProgressIndicator(
-                      value: score.totalScore / 100,
-                      strokeWidth: 6,
-                      backgroundColor: ThemeColors.of(context).outline,
-                      valueColor: AlwaysStoppedAnimation<Color>(
-                        isLow ? PlatformColors.red : PlatformColors.green,
-                      ),
-                    ),
-                    Text(
-                      '${score.totalScore}',
-                      style: PlatformTextStyles.headline.copyWith(
-                        color: isLow ? PlatformColors.red : PlatformColors.green,
-                      ),
-                    ),
-                  ],
+              const Icon(Icons.hearing, color: PlatformColors.primary),
+              const SizedBox(width: PlatformSpacing.sm),
+              Expanded(
+                child: Text(
+                  'Recording comparison',
+                  style: PlatformTextStyles.title,
                 ),
               ),
+              IconButton(
+                icon: const Icon(Icons.close, size: 18),
+                onPressed: () => setState(() {
+                  _recordingFeedback = null;
+                  _recordingPath = null;
+                }),
+              ),
             ],
           ),
+          Text(_recordingFeedback!, style: PlatformTextStyles.body),
           const SizedBox(height: PlatformSpacing.md),
-          _buildScoreBar('Pronunciation', score.pronunciationScore),
-          const SizedBox(height: PlatformSpacing.xs),
-          _buildScoreBar('Rhythm', score.rhythmScore),
-          if (score.liaisonScore != null) ...[
-            const SizedBox(height: PlatformSpacing.xs),
-            _buildScoreBar('Liaison', score.liaisonScore!),
-          ],
-          const SizedBox(height: PlatformSpacing.sm),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.center,
+          Wrap(
+            spacing: PlatformSpacing.sm,
+            runSpacing: PlatformSpacing.sm,
             children: [
+              if (_recordingPath != null) ...[
+                FilledButton.icon(
+                  onPressed: _playRecording,
+                  icon: const Icon(Icons.play_arrow, size: 18),
+                  label: const Text('Play my recording'),
+                ),
+                OutlinedButton.icon(
+                  onPressed: _playOriginalLine,
+                  icon: const Icon(Icons.music_note, size: 18),
+                  label: const Text('Play original from line'),
+                ),
+              ],
               OutlinedButton.icon(
                 onPressed: _startRecording,
                 icon: const Icon(Icons.refresh, size: 18),
                 label: const Text('Retry'),
               ),
-              const SizedBox(width: PlatformSpacing.sm),
-              FilledButton.icon(
+              TextButton.icon(
                 onPressed: _nextLine,
                 icon: const Icon(Icons.skip_next, size: 18),
                 label: const Text('Next Line'),
@@ -1028,46 +1040,6 @@ class _SongPlayerScreenState extends ConsumerState<SongPlayerScreen> {
           ),
         ],
       ),
-    );
-  }
-
-  Widget _buildScoreBar(String label, int score) {
-    final color = score >= 80
-        ? PlatformColors.green
-        : score >= 60
-            ? PlatformColors.amber
-            : PlatformColors.red;
-
-    return Row(
-      children: [
-        SizedBox(
-          width: 100,
-          child: Text(label, style: PlatformTextStyles.caption),
-        ),
-        Expanded(
-          child: ClipRRect(
-            borderRadius: BorderRadius.circular(4),
-            child: LinearProgressIndicator(
-              value: score / 100,
-              backgroundColor: ThemeColors.of(context).outline,
-              valueColor: AlwaysStoppedAnimation<Color>(color),
-              minHeight: 8,
-            ),
-          ),
-        ),
-        const SizedBox(width: 8),
-        SizedBox(
-          width: 32,
-          child: Text(
-            '$score',
-            style: PlatformTextStyles.caption.copyWith(
-              fontWeight: FontWeight.w600,
-              color: color,
-            ),
-            textAlign: TextAlign.right,
-          ),
-        ),
-      ],
     );
   }
 

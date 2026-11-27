@@ -75,6 +75,7 @@ flutter pub get
 |------|------|
 | [DEVELOPMENT_DOCS.md](./DEVELOPMENT_DOCS.md) | 需求与用户故事 |
 | [OPTIMIZATION_PLAN.md](./OPTIMIZATION_PLAN.md) | 当前优化执行计划（v2.0） |
+| [ENGLISH_LEARNING_FEATURES.md](./ENGLISH_LEARNING_FEATURES.md) | Learner-focused feature recommendations, priorities, and acceptance criteria |
 | [plan.md](./plan.md) | v1.0 优化计划（大部分已执行） |
 | [spec.md](./spec.md) | Bug 扫描记录 |
 | [PLUGIN_SPEC.md](./PLUGIN_SPEC.md) | 插件接入规范 |

@@ -20,6 +20,7 @@
 - Added new MediaController adapter layer that abstracts media_kit functionality
 - Updated video rendering components to use media_kit_video
 - Enhanced Windows platform support with proper MediaKit initialization
+- **Updated**: Configured MPV logging level from none to error for improved debugging capabilities while maintaining performance
 - Maintained backward compatibility through adapter pattern design
 
 ## Table of Contents
@@ -38,6 +39,7 @@
 This document explains the media processing pipeline in Pixel Listen, focusing on how raw media files are imported, validated, stored, and transformed into structured learning content with synchronized subtitles. The system now features an enhanced media player adapter system using MediaKit for cross-platform compatibility, replacing the previous video_player dependency for better Windows support. It covers:
 - Multi-format support for video/audio files via yt-dlp and ffmpeg
 - Enhanced media player abstraction with MediaKit integration
+- Optimized MPV logging configuration for improved debugging capabilities
 - Metadata extraction and thumbnail discovery
 - Subtitle extraction and format handling (SRT, VTT, ASS)
 - Server-side endpoints for parsing, downloading, streaming, and progress tracking
@@ -45,7 +47,7 @@ This document explains the media processing pipeline in Pixel Listen, focusing o
 - Data transformation from raw media to synchronized learning assets
 
 ## Project Structure
-The server is a FastAPI application that registers routers for different features. The media processing pipeline primarily lives under the video router and leverages external tools (yt-dlp, ffmpeg) for acquisition and conversion. Configuration and database models provide runtime settings and persistence structures. The Flutter client now uses MediaKit for cross-platform media playback.
+The server is a FastAPI application that registers routers for different features. The media processing pipeline primarily lives under the video router and leverages external tools (yt-dlp, ffmpeg) for acquisition and conversion. Configuration and database models provide runtime settings and persistence structures. The Flutter client now uses MediaKit for cross-platform media playback with optimized logging configuration.
 
 ```mermaid
 graph TB
@@ -60,6 +62,7 @@ API --> DB["Database Models<br/>database.py"]
 API --> CFG["Settings<br/>config.py"]
 Client --> MediaAdapter["Media Controller<br/>media_player_adapter.dart"]
 MediaAdapter --> MediaKit["MediaKit Engine"]
+MediaKit --> MPV["MPV Backend<br/>Error Logging Level"]
 ```
 
 **Diagram sources**
@@ -83,7 +86,7 @@ MediaAdapter --> MediaKit["MediaKit Engine"]
 - Songs Router: Searches music metadata, retrieves lyrics, streams audio, and caches results.
 - Database Models: Defines persistent entities including video sources and task tracking.
 - Settings: Centralized configuration loaded from environment variables.
-- **New**: Media Controller Adapter: Cross-platform media playback abstraction using MediaKit.
+- **Updated**: Media Controller Adapter: Cross-platform media playback abstraction using MediaKit with optimized MPV logging configuration.
 
 Key responsibilities:
 - URL detection and validation
@@ -91,7 +94,7 @@ Key responsibilities:
 - File I/O and directory management
 - Streaming responses for media and subtitles
 - Progress tracking via in-memory task registry
-- **New**: Cross-platform media playback with MediaKit engine
+- **Updated**: Cross-platform media playback with MediaKit engine and optimized MPV logging
 
 **Section sources**
 - [main.py:10-37](file://platform/server/main.py#L10-L37)
@@ -102,7 +105,7 @@ Key responsibilities:
 - [media_player_adapter.dart:25-138](file://platform/plugins/english_listening/lib/services/media_player_adapter.dart#L25-L138)
 
 ## Architecture Overview
-The pipeline integrates client requests with server-side processing and external tools to produce downloadable/streamable media and subtitle assets. The client side now uses MediaKit for robust cross-platform media playback.
+The pipeline integrates client requests with server-side processing and external tools to produce downloadable/streamable media and subtitle assets. The client side now uses MediaKit for robust cross-platform media playback with optimized logging configuration.
 
 ```mermaid
 sequenceDiagram
@@ -359,10 +362,10 @@ VIDEO_SOURCE ||--o{ FLASHCARD : "references via media_file_id/media_time"
 
 ## Media Player Adapter System
 
-**Updated** The media player system has been completely redesigned to use MediaKit instead of video_player, providing cross-platform compatibility and improved Windows support.
+**Updated** The media player system has been completely redesigned to use MediaKit instead of video_player, providing cross-platform compatibility and improved Windows support. The MPV backend logging level has been configured to 'error' for optimal debugging capabilities while maintaining performance.
 
 ### MediaController Adapter Layer
-The new MediaController class provides a unified interface that abstracts the underlying MediaKit implementation while maintaining compatibility with existing code patterns.
+The new MediaController class provides a unified interface that abstracts the underlying MediaKit implementation while maintaining compatibility with existing code patterns. The PlayerConfiguration now includes optimized MPV logging settings.
 
 ```mermaid
 classDiagram
@@ -390,9 +393,13 @@ class MediaControllerValue {
 +Duration duration
 +double aspectRatio
 }
+class PlayerConfiguration {
++MPVLogLevel logLevel
+}
 MediaController --> MediaControllerValue : produces
 MediaController --> Player : wraps
 MediaController --> VideoController : manages
+Player --> PlayerConfiguration : uses
 ```
 
 **Diagram sources**
@@ -409,10 +416,17 @@ MediaController --> VideoController : manages
 
 #### Enhanced Initialization Process
 The MediaController handles complex initialization sequences including:
-- MediaKit engine initialization
+- MediaKit engine initialization with optimized MPV logging
 - Player and VideoController setup
 - Stream subscription management
 - Error handling and resource cleanup
+
+#### Optimized MPV Logging Configuration
+The MPV backend logging level has been configured to 'error' to balance debugging capabilities with performance:
+- Reduces excessive debug output that impacts performance
+- Maintains essential error information for troubleshooting
+- Improves overall playback efficiency
+- Provides targeted debugging information when needed
 
 #### Backward Compatibility
 The adapter maintains the same API surface as the previous video_player implementation:
@@ -433,6 +447,7 @@ PlayerInitializer --> MediaController["MediaController"]
 MediaController --> VideoArea["VideoArea Widget"]
 VideoArea --> VideoWidget["media_kit_video.Video"]
 VideoWidget --> MediaKitEngine["MediaKit Engine"]
+MediaKitEngine --> MPVBackend["MPV Backend<br/>Error Logging Level"]
 ```
 
 **Diagram sources**
@@ -462,10 +477,11 @@ The pubspec.yaml has been updated to include MediaKit dependencies:
   - HTTP clients: httpx for remote APIs (iTunes, QQ Music, lyrics services).
   - External processes: yt-dlp and ffmpeg for audio acquisition/conversion.
   - Filesystem: media/songs_cache for MP3 caching.
-- **New**: Client-side dependencies:
+- **Updated**: Client-side dependencies:
   - MediaKit framework for cross-platform media playback
   - media_kit_video for video rendering
   - Platform-specific native libraries (Windows/macOS/Linux/Android/iOS)
+  - Optimized MPV backend with error-level logging
 - Shared dependencies:
   - Database models for persistence.
   - Settings for runtime configuration.
@@ -485,6 +501,7 @@ Main --> CFG["config.py"]
 Client["Flutter Client"] --> MK["MediaKit"]
 Client --> MKV["media_kit_video"]
 MK --> WinLibs["media_kit_libs_windows_video"]
+MK --> MPV["MPV Backend<br/>Error Logging"]
 ```
 
 **Diagram sources**
@@ -513,11 +530,12 @@ MK --> WinLibs["media_kit_libs_windows_video"]
 - Caching: MP3 files are cached locally to avoid repeated downloads and conversions.
 - Tool Timeouts: Subprocess calls enforce timeouts to prevent hanging operations.
 - Directory Organization: Per-file_id directories simplify cleanup and retrieval.
-- **New**: MediaKit Optimization:
+- **Updated**: MediaKit Optimization:
   - Efficient libmpv backend utilization
   - Hardware acceleration support across platforms
   - Memory-efficient stream processing
   - Automatic resource cleanup and disposal
+  - **Optimized MPV logging at error level** to reduce overhead while maintaining debugging capability
 
 ## Troubleshooting Guide
 Common issues and resolutions:
@@ -527,11 +545,13 @@ Common issues and resolutions:
 - No video file found: Confirm successful download and check directory contents.
 - Subtitle index out of range: Validate index against available subtitle files.
 - Audio not found: Fallback chain includes QQ Music, YouTube, and iTunes preview; ensure at least one provider is reachable.
-- **New**: MediaKit Issues:
+- **Updated**: MediaKit Issues:
   - Windows build errors: Install required Visual Studio Build Tools
   - MediaKit initialization failures: Verify platform-specific dependencies are properly installed
   - Playback issues on specific formats: Check if format is supported by libmpv backend
   - Resource leaks: Ensure MediaController.dispose() is called when controllers are no longer needed
+  - **MPV logging issues**: If experiencing performance problems, verify MPV logging level is set to 'error' rather than debug levels
+  - **Debugging playback issues**: Use the error-level logs to identify specific playback failures without overwhelming output
 
 **Section sources**
 - [video.py:79-101](file://platform/server/routers/video.py#L79-L101)
@@ -542,4 +562,4 @@ Common issues and resolutions:
 - [media_player_adapter.dart:126-138](file://platform/plugins/english_listening/lib/services/media_player_adapter.dart#L126-L138)
 
 ## Conclusion
-Pixel Listen's media processing pipeline integrates FastAPI with external tools to deliver a robust workflow for importing, validating, storing, and serving multimedia content. The enhanced MediaKit-based media player system provides cross-platform compatibility, particularly improving Windows support while maintaining the same API surface for existing code. The system supports multiple platforms and formats, extracts and normalizes subtitles, and provides reliable streaming and progress tracking. The design emphasizes asynchronous processing, caching, clear separation of concerns across routers and shared infrastructure, and robust cross-platform media playback capabilities.
+Pixel Listen's media processing pipeline integrates FastAPI with external tools to deliver a robust workflow for importing, validating, storing, and serving multimedia content. The enhanced MediaKit-based media player system provides cross-platform compatibility, particularly improving Windows support while maintaining the same API surface for existing code. The optimized MPV logging configuration balances debugging capabilities with performance, ensuring efficient playback while retaining essential error information. The system supports multiple platforms and formats, extracts and normalizes subtitles, and provides reliable streaming and progress tracking. The design emphasizes asynchronous processing, caching, clear separation of concerns across routers and shared infrastructure, and robust cross-platform media playback capabilities with optimized logging configuration.
