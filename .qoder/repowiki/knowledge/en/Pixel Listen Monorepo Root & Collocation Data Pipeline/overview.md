@@ -1,1 +1,0 @@
-Repository root for the Pixel Listen Flutter/FastAPI monorepo, containing project documentation, the plugin integration contract, and Python utilities that curate the collocations dictionary consumed by the english_listening plugin.

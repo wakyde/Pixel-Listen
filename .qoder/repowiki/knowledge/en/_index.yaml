@@ -3,11 +3,11 @@ schema_version: 1
 locale: en-US
 branch: master
 nodes_managed: true
-exported_at: "2026-11-27T03:19:25Z"
+exported_at: "2026-11-27T06:49:23Z"
 modules:
     "":
-        dir_name: Pixel Listen Monorepo Root & Collocation Data Pipeline
-        title: Pixel Listen Monorepo Root & Collocation Data Pipeline
+        dir_name: Repository Root Documentation, Plugin Contract & Collocation Data Pipeline
+        title: 'Repository Root: Documentation, Plugin Contract & Collocation Data Pipeline'
         scope:
             - README.md
             - DEVELOPMENT_DOCS.md
